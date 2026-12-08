@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <title>Tabletop Tanks — Controller</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100dvh;
+        overflow: hidden;
+        touch-action: none;
+        background: #2b1d12;
+        color: #fef3c7;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      .screen {
+        position: fixed;
+        inset: 0;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        gap: 14px;
+        text-align: center;
+      }
+      .screen.active {
+        display: flex;
+      }
+      .card {
+        width: 100%;
+        max-width: 360px;
+        background: #3d2817;
+        border: 2px solid #854d0e;
+        border-radius: 16px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      input[type="text"] {
+        width: 100%;
+        padding: 14px;
+        border-radius: 10px;
+        border: 2px solid #854d0e;
+        background: #23170d;
+        color: #fef3c7;
+        font-size: 1.05rem;
+        font-weight: 700;
+        user-select: text;
+        -webkit-user-select: text;
+      }
+      button.primary {
+        padding: 14px 20px;
+        border-radius: 10px;
+        border: none;
+        background: #f59e0b;
+        color: #1c1917;
+        font-size: 1.05rem;
+        font-weight: 900;
+      }
+      .pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: center;
+      }
+      .pill {
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: #3d2817;
+        border: 2px solid #854d0e;
+        font-weight: 700;
+        font-size: 0.9rem;
+      }
+
+      /* GAMEPAD SCREEN (adapts cleanly to Landscape & Portrait!) */
+      #screen-pad {
+        justify-content: space-between;
+        padding: 12px 16px max(16px, env(safe-area-inset-bottom));
+        transition: background-color 200ms ease;
+      }
+      #screen-pad.knocked-out {
+        background: #450a0a;
+      }
+      #pad-top {
+        width: 100%;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        font-weight: 900;
+      }
+      #tank-name {
+        font-size: 1rem;
+      }
+      #ammo-bar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .pips {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+      }
+      .shell-pip {
+        width: 14px;
+        height: 22px;
+        border-radius: 6px 6px 2px 2px;
+        background: #facc15;
+        border: 2px solid #78350f;
+      }
+      .shell-pip.compact {
+        width: 10px;
+        height: 20px;
+      }
+      .shell-pip.empty {
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(255, 255, 255, 0.25);
+      }
+      .mine-pip {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #ef4444;
+        border: 2px solid #fef08a;
+      }
+      .mine-pip.empty {
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(255, 255, 255, 0.25);
+      }
+
+      #status-banner {
+        font-size: 0.95rem;
+        font-weight: 800;
+        color: #fde68a;
+        padding: 4px 12px;
+        border-radius: 999px;
+        border: 2px solid transparent;
+        transition: background-color 150ms ease, border-color 150ms ease;
+      }
+      #status-banner.powerup-active {
+        color: #ffffff;
+      }
+
+      /* Controls area: Left = Drive stick, Right = Bomb + Drag Aim & Fire stick */
+      #pad-body {
+        width: 100%;
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 0 8px;
+      }
+      .stick-col {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+      }
+      .stick-label {
+        font-size: 0.74rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #d6c2a5;
+        transition: color 120ms ease;
+      }
+      .stick-label.armed {
+        color: #fca5a5;
+      }
+      .stick-label.canceling {
+        color: #a8a29e;
+      }
+      .stick-base {
+        width: 136px;
+        height: 136px;
+        border-radius: 50%;
+        background: rgba(28, 18, 10, 0.55);
+        border: 2.5px solid rgba(254, 243, 199, 0.35);
+        position: relative;
+        z-index: 1;
+        touch-action: none;
+      }
+      .stick-base::before {
+        content: "";
+        position: absolute;
+        inset: -16px;
+        border-radius: 50%;
+      }
+      .stick-knob {
+        width: 54px;
+        height: 54px;
+        border-radius: 50%;
+        background: #fef3c7;
+        border: 3px solid #78350f;
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+      }
+
+      /* Drag-to-Aim & Fire stick */
+      #aim-stick {
+        width: 152px;
+        height: 152px;
+        background: radial-gradient(
+          circle,
+          rgba(220, 38, 38, 0.24) 0%,
+          rgba(127, 29, 29, 0.42) 100%
+        );
+        border: 3px solid rgba(248, 113, 113, 0.7);
+        transition: border-color 110ms ease, box-shadow 110ms ease, transform 90ms ease;
+      }
+      #aim-stick::before {
+        inset: -14px;
+      }
+      #aim-stick.armed {
+        border-color: #fef08a;
+        box-shadow: 0 0 24px rgba(239, 68, 68, 0.65), inset 0 0 18px rgba(254, 240, 138, 0.2);
+      }
+      #aim-stick.canceling {
+        border-color: rgba(168, 162, 158, 0.7);
+        background: rgba(28, 25, 23, 0.65);
+        box-shadow: none;
+      }
+      #aim-stick.fired {
+        transform: scale(0.94);
+      }
+      #aim-cancel-ring {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        border: 2px dashed rgba(254, 243, 199, 0.35);
+        transform: translate(-50%, -50%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.9rem;
+        font-weight: 900;
+        color: rgba(254, 243, 199, 0.45);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 110ms ease, border-color 110ms ease, color 110ms ease;
+      }
+      #aim-stick.armed #aim-cancel-ring,
+      #aim-stick.canceling #aim-cancel-ring {
+        opacity: 1;
+      }
+      #aim-stick.canceling #aim-cancel-ring {
+        border-color: #f87171;
+        color: #fca5a5;
+        background: rgba(127, 29, 29, 0.45);
+      }
+      #aim-knob {
+        width: 60px;
+        height: 60px;
+        background: radial-gradient(circle at 35% 30%, #f87171, #dc2626 70%);
+        border: 3px solid #fef08a;
+        color: #ffffff;
+        font-size: 1.35rem;
+        font-weight: 900;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+      }
+      #aim-stick.canceling #aim-knob {
+        background: #57534e;
+        border-color: #d6d3d1;
+      }
+
+      /* Right-side Bomb + Aim & Fire cluster */
+      #aim-cluster {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+      }
+      #bomb-button {
+        background: #ca8a04;
+        width: 88px;
+        height: 88px;
+        border-radius: 50%;
+        align-self: flex-start;
+        margin-top: 4px;
+      }
+      .action-btn {
+        border: 3px solid #fef08a;
+        color: #ffffff;
+        font-weight: 900;
+        font-size: 0.96rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        touch-action: none;
+        position: relative;
+        z-index: 2;
+      }
+      .action-btn::before {
+        content: "";
+        position: absolute;
+        inset: -8px;
+        border-radius: inherit;
+      }
+      #bomb-button.pressed {
+        transform: scale(0.92);
+        background: #eab308;
+      }
+
+      /* Portrait: Bomb neatly above Aim & Fire stick, anchored at bottom */
+      @media (orientation: portrait) {
+        #pad-body {
+          align-items: flex-end;
+          padding: 0 4px 8px;
+        }
+        #aim-cluster {
+          flex-direction: column;
+          align-items: center;
+          gap: 14px;
+        }
+        .stick-base {
+          width: 128px;
+          height: 128px;
+        }
+        .stick-knob {
+          width: 50px;
+          height: 50px;
+        }
+        #aim-stick {
+          width: 144px;
+          height: 144px;
+        }
+        #aim-knob {
+          width: 56px;
+          height: 56px;
+        }
+        #bomb-button {
+          align-self: center;
+          margin-top: 0;
+          width: 126px;
+          height: 54px;
+          border-radius: 999px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <section id="screen-wait" class="screen active">
+      <h2 id="wait-title">Waiting for host...</h2>
+      <p id="wait-subtitle" style="color: #d6c2a5"></p>
+      <div id="lobby-players" class="pill-row"></div>
+    </section>
+
+    <section id="screen-pad" class="screen">
+      <div id="pad-top">
+        <span id="tank-name">Tank</span>
+        <div id="ammo-bar">
+          <div id="shell-pips" class="pips"></div>
+          <div id="mine-pips" class="pips"></div>
+        </div>
+      </div>
+
+      <div id="status-banner">Drag AIM &amp; release to fire · Center cancels · Tap = Auto-Fire</div>
+
+      <div id="pad-body">
+        <div class="stick-col">
+          <div id="drive-stick" class="stick-base">
+            <div id="drive-knob" class="stick-knob"></div>
+          </div>
+          <span class="stick-label">Drive</span>
+        </div>
+
+        <div id="aim-cluster">
+          <div id="bomb-button" class="action-btn">💣 BOMB</div>
+          <div id="aim-col" class="stick-col">
+            <div id="aim-stick" class="stick-base">
+              <div id="aim-cancel-ring">✕</div>
+              <div id="aim-knob" class="stick-knob">⊕</div>
+            </div>
+            <span id="aim-label" class="stick-label">Aim &amp; Fire</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
