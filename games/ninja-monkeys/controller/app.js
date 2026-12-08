@@ -1,0 +1,294 @@
+import { createControllerClient } from "/sdk/controller.js";
+import { preventMobileZoom } from "/sdk/controller/touch.js";
+import { createVirtualJoystick } from "/sdk/controller/components/joystick.js";
+import { MAPS } from "/console/config.js";
+import { drawZenGarden } from "/console/render.js";
+
+/**
+ * @typedef {import("../types.js").ConsoleToControllerMessage} ConsoleToControllerMessage
+ * @typedef {import("../types.js").ControllerToConsoleMessage} ControllerToConsoleMessage
+ * @typedef {import("../types.js").LobbyPlayerSummary} LobbyPlayerSummary
+ * @typedef {import("../types.js").NinjaStateMessage} NinjaStateMessage
+ */
+
+/** @type {import("/sdk/controller.js").ControllerClient<ControllerToConsoleMessage, ConsoleToControllerMessage>} */
+const controller = createControllerClient();
+
+/**
+ * @param {string} id
+ * @returns {HTMLElement}
+ */
+function requireElement(id) {
+  const element = document.getElementById(id);
+  if (!element) {
+    throw new Error(`Missing required element #${id}`);
+  }
+  return element;
+}
+
+const screens = {
+  wait: requireElement("screen-wait"),
+  pad: requireElement("screen-pad"),
+};
+
+const waitTitle = requireElement("wait-title");
+const waitSubtitle = requireElement("wait-subtitle");
+const lobbyPlayersElement = requireElement("lobby-players");
+const playerNameElement = requireElement("player-name");
+const shurikenPipsElement = requireElement("shuriken-pips");
+const statusBanner = requireElement("status-banner");
+const visionCanvas = /** @type {HTMLCanvasElement} */ (
+  requireElement("vision-canvas")
+);
+const visionContext = /** @type {CanvasRenderingContext2D} */ (
+  visionCanvas.getContext("2d")
+);
+const moveStick = requireElement("move-stick");
+const moveKnob = requireElement("move-knob");
+const throwPad = requireElement("throw-pad");
+const throwKnob = requireElement("throw-knob");
+
+/** @param {"wait" | "pad"} name */
+function showScreen(name) {
+  for (const [key, element] of Object.entries(screens)) {
+    element.classList.toggle("active", key === name);
+  }
+}
+
+/**
+ * @param {string} title
+ * @param {string} [subtitle]
+ * @param {LobbyPlayerSummary[]} [players]
+ */
+function showWaiting(title, subtitle = "", players = []) {
+  waitTitle.textContent = title;
+  waitSubtitle.textContent = subtitle;
+  lobbyPlayersElement.innerHTML = players
+    .map(
+      (player) =>
+        `<span class="pill" style="border-color: ${player.color};">${player.name}</span>`
+    )
+    .join("");
+  showScreen("wait");
+}
+
+preventMobileZoom([moveStick, throwPad], {
+  doubleClick: true,
+});
+
+// Left stick: move monkey (automatically faces direction of movement when not aiming)
+createVirtualJoystick({
+  base: moveStick,
+  knob: moveKnob,
+  maximumRadius: 40,
+  controller,
+  stick: "left",
+});
+
+// Right pad: Drag-to-Aim + Release-to-Throw (quick tap throws straight ahead; drag back to center to cancel!)
+const THROW_MAXIMUM_RADIUS = 38;
+const THROW_DRAG_THRESHOLD = 16;
+const AIM_PREVIEW_THROTTLE_MILLISECONDS = 45;
+
+/** @type {number | null} */
+let throwPointerId = null;
+/** @type {number | null} */
+let throwAimAngle = null;
+let didDragAim = false;
+let isAimCancelled = false;
+let lastAimPreviewSentAt = 0;
+
+/**
+ * @param {number} clientX
+ * @param {number} clientY
+ */
+function updateThrowPad(clientX, clientY) {
+  const bounds = throwPad.getBoundingClientRect();
+  const deltaX = clientX - (bounds.left + bounds.width / 2);
+  const deltaY = clientY - (bounds.top + bounds.height / 2);
+  const distance = Math.hypot(deltaX, deltaY);
+  const clamped = Math.min(distance, THROW_MAXIMUM_RADIUS);
+  const angle = Math.atan2(deltaY, deltaX);
+  const offsetX = distance > 0 ? Math.cos(angle) * clamped : 0;
+  const offsetY = distance > 0 ? Math.sin(angle) * clamped : 0;
+
+  throwKnob.style.transform = `translate(calc(-50% + ${offsetX}px), calc(-50% + ${offsetY}px))`;
+
+  if (distance >= THROW_DRAG_THRESHOLD) {
+    didDragAim = true;
+    isAimCancelled = false;
+    throwAimAngle = angle;
+    throwPad.classList.add("aiming");
+    throwPad.classList.remove("cancelling");
+    throwKnob.textContent = "✦";
+
+    const now = performance.now();
+    if (now - lastAimPreviewSentAt >= AIM_PREVIEW_THROTTLE_MILLISECONDS) {
+      lastAimPreviewSentAt = now;
+      controller.send({ type: "aim_preview", active: true, angle });
+    }
+  } else if (didDragAim) {
+    // Dragged out to aim, then brought back to center -> cancel throw!
+    if (!isAimCancelled) {
+      isAimCancelled = true;
+      throwPad.classList.remove("aiming");
+      throwPad.classList.add("cancelling");
+      throwKnob.textContent = "✕";
+      controller.send({ type: "aim_preview", active: false });
+    }
+  }
+}
+
+function resetThrowPad() {
+  throwPointerId = null;
+  throwAimAngle = null;
+  didDragAim = false;
+  isAimCancelled = false;
+  throwPad.classList.remove("aiming", "cancelling");
+  throwKnob.textContent = "✦";
+  throwKnob.style.transform = "translate(-50%, -50%)";
+}
+
+throwPad.addEventListener("pointerdown", (event) => {
+  if (throwPointerId !== null) return;
+  throwPointerId = event.pointerId;
+  throwAimAngle = null;
+  didDragAim = false;
+  isAimCancelled = false;
+  throwPad.classList.add("aiming");
+  try {
+    throwPad.setPointerCapture(event.pointerId);
+  } catch {
+    // Fallback to window listeners
+  }
+  updateThrowPad(event.clientX, event.clientY);
+});
+
+window.addEventListener("pointermove", (event) => {
+  if (event.pointerId !== throwPointerId) return;
+  updateThrowPad(event.clientX, event.clientY);
+});
+
+/** @param {PointerEvent} event */
+function finishThrowPad(event) {
+  if (event.pointerId !== throwPointerId) return;
+  const cancelled = isAimCancelled;
+  const finalAngle = didDragAim && throwAimAngle !== null ? throwAimAngle : undefined;
+  resetThrowPad();
+  if (cancelled) {
+    controller.send({ type: "aim_preview", active: false });
+    return;
+  }
+  controller.send({ type: "throw_shuriken", angle: finalAngle });
+}
+
+/** @param {PointerEvent} event */
+function cancelThrowPad(event) {
+  if (event.pointerId !== throwPointerId) return;
+  resetThrowPad();
+  controller.send({ type: "aim_preview", active: false });
+}
+
+window.addEventListener("pointerup", finishThrowPad);
+window.addEventListener("pointercancel", cancelThrowPad);
+
+/** @type {NinjaStateMessage | null} */
+let latestState = null;
+
+controller.onMessage((message) => {
+  if (!message || typeof message !== "object") return;
+
+  if (message.type === "lobby_state") {
+    showWaiting(
+      "Waiting for host to start...",
+      `${(message.players ?? []).length} ninja monkeys ready`,
+      message.players ?? []
+    );
+    return;
+  }
+
+  if (message.type === "waiting_next_game") {
+    showWaiting("Duel in progress", "Join when the next match starts!");
+    return;
+  }
+
+  if (message.type === "ninja_state") {
+    if (message.phase === "match_end") {
+      showWaiting(
+        message.wins >= message.winsNeeded ? "🏆 GRANDMASTER NINJA!" : "Match Over",
+        `Final wins: ${message.wins} / ${message.winsNeeded}`
+      );
+      return;
+    }
+
+    latestState = message;
+    showScreen("pad");
+    playerNameElement.textContent = `${message.name} · ${"★".repeat(message.wins)}`;
+    playerNameElement.style.color = message.colorLight || "#fef08a";
+    screens.pad.classList.toggle("popped", !message.alive);
+    screens.pad.classList.toggle("exposed", Boolean(message.alive && message.exposed));
+
+    const spottedRivals = (message.visibleMonkeys ?? []).filter(
+      (m) => m.playerId !== message.viewerMonkey?.playerId
+    ).length;
+
+    statusBanner.classList.toggle("alert", Boolean(message.alive && message.exposed));
+
+    if (!message.alive) {
+      statusBanner.textContent = "POP! Watch the TV clues for next round";
+    } else if (message.exposed) {
+      statusBanner.textContent = "EXPOSED! Get inside the Stealth Ring!";
+    } else if (spottedRivals > 0) {
+      statusBanner.textContent = `👀 ${spottedRivals} RIVAL VISIBLE — DRAG THROW TO AIM!`;
+    } else if (message.stealthZone?.phase === "shrinking") {
+      statusBanner.textContent = "Stealth Ring shrinking toward the dashed circle!";
+    } else if (message.stealthZone?.phase === "holding") {
+      statusBanner.textContent = `Next ring closes in ${message.stealthZone.secondsLeft}s — move to the dashed circle!`;
+    } else {
+      statusBanner.textContent = "Tap Throw to fire · Drag Throw to sweep vision & aim!";
+    }
+
+    const total = message.maxShurikens ?? 3;
+    const left = message.shurikensLeft ?? 0;
+    let pipsHtml = "";
+    for (let i = 0; i < total; i++) {
+      pipsHtml += `<span class="shuriken-pip ${i >= left ? "empty" : ""}"></span>`;
+    }
+    shurikenPipsElement.innerHTML = pipsHtml;
+  }
+});
+
+/** @param {number} timestamp */
+function renderVision(timestamp) {
+  const state = latestState;
+  if (state && screens.pad.classList.contains("active")) {
+    const map = MAPS.find((m) => m.id === state.mapId) ?? MAPS[0];
+    // Show live local drag-aim angle on the phone vision cone immediately (0ms latency!)
+    const viewerMonkey =
+      state.viewerMonkey && didDragAim && !isAimCancelled && throwAimAngle !== null
+        ? { ...state.viewerMonkey, aimAngle: throwAimAngle }
+        : state.viewerMonkey;
+
+    drawZenGarden(
+      visionContext,
+      {
+        map,
+        monkeys: state.visibleMonkeys ?? [],
+        shurikens: state.shurikens ?? [],
+        ripples: state.ripples ?? [],
+        footprints: state.footprints ?? [],
+        leaves: state.leaves ?? [],
+        smokePoofs: state.smokePoofs ?? [],
+        stealthZone: state.stealthZone ?? null,
+        time: timestamp / 1000,
+      },
+      {
+        mode: "phone",
+        viewerMonkey,
+      }
+    );
+  }
+  requestAnimationFrame(renderVision);
+}
+
+requestAnimationFrame(renderVision);

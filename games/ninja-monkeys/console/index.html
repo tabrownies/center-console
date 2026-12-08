@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bamboo Ninja Monkeys — Console</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: linear-gradient(160deg, #14532d 0%, #052e16 100%);
+        color: #fef9c3;
+        font-family: system-ui, -apple-system, sans-serif;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        padding: 6px 12px 10px;
+        gap: 6px;
+      }
+      #hud {
+        width: 100%;
+        padding: 0 6px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        font-weight: 900;
+      }
+      #round-info {
+        font-size: 1.02rem;
+        color: #fef08a;
+        text-shadow: 0 2px 0 #14532d;
+      }
+      #hud-scores {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: center;
+      }
+      .score-pill {
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, 0.72);
+        border: 2px solid #22c55e;
+        font-size: 0.84rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .score-pill.out {
+        opacity: 0.4;
+        text-decoration: line-through;
+      }
+      #board-wrap {
+        position: relative;
+        width: min(98vw, calc((100vh - 58px) * 1.647059));
+        aspect-ratio: 28 / 17;
+        border: 5px solid #78350f;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      #banner-overlay {
+        position: absolute;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: 10px;
+        background: rgba(5, 46, 22, 0.55);
+        pointer-events: none;
+        text-align: center;
+      }
+      #banner-title {
+        font-family: "Arial Black", Impact, system-ui, sans-serif;
+        font-size: 4rem;
+        font-weight: 900;
+        color: #fef08a;
+        text-shadow: 0 4px 0 #1c1917, 0 8px 24px rgba(0, 0, 0, 0.6);
+      }
+      #banner-sub {
+        font-size: 1.3rem;
+        font-weight: 800;
+        color: #ffffff;
+        text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+      }
+      .overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        background: radial-gradient(circle at top, #166534 0%, #052e16 78%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        text-align: center;
+        padding: 20px 28px;
+      }
+      .overlay.hidden {
+        display: none;
+      }
+      h1 {
+        font-family: "Arial Black", Impact, system-ui, sans-serif;
+        font-size: 2.9rem;
+        color: #fef08a;
+        text-shadow: 0 4px 0 #1c1917;
+      }
+      .subtitle {
+        color: #dcfce7;
+        font-size: 1.02rem;
+        font-weight: 700;
+        max-width: 640px;
+      }
+      #qr-img {
+        width: 176px;
+        height: 176px;
+        background: #ffffff;
+        padding: 10px;
+        border-radius: 14px;
+      }
+      #lobby-players {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: center;
+      }
+      .pill {
+        padding: 8px 16px;
+        border-radius: 999px;
+        background: rgba(15, 23, 42, 0.78);
+        border: 2px solid #22c55e;
+        font-weight: 800;
+      }
+      button {
+        padding: 13px 30px;
+        font-size: 1.12rem;
+        font-weight: 900;
+        border: 3px solid #1c1917;
+        border-radius: 12px;
+        background: #facc15;
+        color: #1c1917;
+        cursor: pointer;
+      }
+      button.icon-btn {
+        padding: 4px 12px;
+        font-size: 0.9rem;
+        background: rgba(15, 23, 42, 0.75);
+        color: #fef9c3;
+        border: 1.5px solid #4ade80;
+        border-radius: 999px;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="hud">
+      <div id="round-info">BAMBOO NINJA MONKEYS</div>
+      <div id="hud-scores"></div>
+    </div>
+
+    <div id="board-wrap">
+      <canvas id="arena" width="1120" height="680"></canvas>
+      <div id="banner-overlay">
+        <div id="banner-title">3</div>
+        <div id="banner-sub"></div>
+      </div>
+    </div>
+
+    <div id="lobby-overlay" class="overlay">
+      <h1>BAMBOO NINJA MONKEYS</h1>
+      <p class="subtitle">
+        All ninja monkeys stay hidden inside the Stealth Zone! Track koi pond
+        ripples, sand footprints, and rustling bamboo — step outside the
+        shrinking ring and you're revealed to everyone!
+      </p>
+      <img id="qr-img" src="/qr.svg" alt="Scan to join" />
+      <div id="lobby-players"></div>
+      <button id="start-button" type="button" disabled>START DUEL</button>
+    </div>
+
+    <div id="end-overlay" class="overlay hidden">
+      <h1 id="match-winner-title">GRANDMASTER NINJA!</h1>
+      <p id="match-winner-sub" class="subtitle"></p>
+      <button id="restart-button" type="button">PLAY AGAIN</button>
+    </div>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>
