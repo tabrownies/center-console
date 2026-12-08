@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chicken Chase 3D — Console</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: #0f172a;
+        color: #f8fafc;
+        font-family: system-ui, -apple-system, sans-serif;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        position: relative;
+      }
+      #three-canvas {
+        width: 100vw;
+        height: 100vh;
+        display: block;
+      }
+      #top-hud {
+        position: fixed;
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 20;
+        display: none;
+        align-items: center;
+        gap: 14px;
+        background: rgba(15, 23, 42, 0.85);
+        border: 2px solid #f59e0b;
+        padding: 8px 22px;
+        border-radius: 999px;
+        font-weight: 900;
+        font-size: 1.2rem;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      }
+      #hud-phase {
+        color: #fde047;
+      }
+      #viewport-labels {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 15;
+      }
+      .vp-badge {
+        position: absolute;
+        padding: 6px 12px;
+        border-radius: 10px;
+        background: rgba(15, 23, 42, 0.8);
+        border: 2px solid #ffffff;
+        font-weight: 800;
+        font-size: 0.92rem;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .vp-dist {
+        color: #fde047;
+        font-variant-numeric: tabular-nums;
+      }
+      .vp-divider-h {
+        position: fixed;
+        left: 0;
+        right: 0;
+        top: 50%;
+        height: 4px;
+        background: #0f172a;
+        z-index: 14;
+        display: none;
+      }
+      .vp-divider-v {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: 50%;
+        width: 4px;
+        background: #0f172a;
+        z-index: 14;
+        display: none;
+      }
+      .overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        background: rgba(15, 23, 42, 0.88);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        text-align: center;
+        padding: 20px 28px;
+        backdrop-filter: blur(4px);
+      }
+      .overlay.hidden {
+        display: none;
+      }
+      #lobby-layout {
+        width: min(1120px, 96vw);
+        display: grid;
+        grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+        gap: 26px;
+        align-items: center;
+      }
+      #lobby-left {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+      }
+      #lobby-right {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        background: rgba(30, 41, 59, 0.78);
+        border: 2px solid #475569;
+        border-radius: 16px;
+        padding: 16px;
+        text-align: left;
+      }
+      #map-picker-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+      }
+      #map-picker-title {
+        font-size: 1.05rem;
+        font-weight: 900;
+        color: #fde047;
+      }
+      #random-map-button {
+        padding: 7px 14px;
+        font-size: 0.88rem;
+        font-weight: 800;
+        border-radius: 999px;
+        background: #0f172a;
+        color: #f8fafc;
+        border: 2px solid #475569;
+        cursor: pointer;
+      }
+      #random-map-button.active {
+        background: #16a34a;
+        border-color: #86efac;
+        color: #ffffff;
+      }
+      #map-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .map-card {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        padding: 8px;
+        border-radius: 12px;
+        background: #0f172a;
+        border: 2px solid #334155;
+        color: #f8fafc;
+        cursor: pointer;
+        text-align: center;
+        transition: transform 100ms ease, border-color 100ms ease;
+      }
+      .map-card:hover {
+        border-color: #f59e0b;
+        transform: translateY(-1px);
+      }
+      .map-card.active {
+        border-color: #fde047;
+        background: #1e293b;
+        box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.35);
+      }
+      .map-card canvas {
+        width: 100%;
+        height: auto;
+        aspect-ratio: 1 / 1;
+        max-height: 112px;
+        object-fit: contain;
+        border-radius: 8px;
+        border: 1.5px solid #334155;
+        margin: 0 auto;
+      }
+      .map-card-name {
+        font-size: 0.88rem;
+        font-weight: 900;
+      }
+      .map-card-sub {
+        font-size: 0.72rem;
+        color: #94a3b8;
+        line-height: 1.25;
+      }
+      #map-picker-hint {
+        font-size: 0.82rem;
+        color: #cbd5e1;
+        font-weight: 700;
+      }
+      h1 {
+        font-size: 2.8rem;
+        font-weight: 900;
+        color: #fde047;
+      }
+      .subtitle {
+        color: #cbd5e1;
+        font-size: 1.05rem;
+        max-width: 600px;
+      }
+      #qr-img {
+        width: 192px;
+        height: 192px;
+        background: #ffffff;
+        padding: 10px;
+        border-radius: 14px;
+      }
+      #player-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: center;
+      }
+      .pill {
+        padding: 8px 16px;
+        border-radius: 999px;
+        background: #1e293b;
+        border: 2px solid #475569;
+        color: #f8fafc;
+        font-weight: 800;
+        font-size: 0.95rem;
+        cursor: pointer;
+      }
+      .pill.selected-chicken {
+        background: #7c2d12;
+        border-color: #fde047;
+        color: #fef08a;
+      }
+      .actions {
+        display: flex;
+        gap: 12px;
+      }
+      button.primary {
+        padding: 13px 28px;
+        font-size: 1.1rem;
+        font-weight: 900;
+        border: none;
+        border-radius: 10px;
+        background: #f59e0b;
+        color: #0f172a;
+        cursor: pointer;
+      }
+      button.secondary {
+        padding: 13px 24px;
+        font-size: 1.05rem;
+        font-weight: 800;
+        border: none;
+        border-radius: 10px;
+        background: #334155;
+        color: #f8fafc;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="three-canvas"></canvas>
+    <div id="div-h" class="vp-divider-h"></div>
+    <div id="div-v" class="vp-divider-v"></div>
+    <div id="viewport-labels"></div>
+
+    <div id="top-hud">
+      <span id="hud-phase">HEAD START</span>
+      <span id="hud-feathers" style="display: none"></span>
+      <span id="hud-timer">02:30</span>
+    </div>
+
+    <div id="lobby-overlay" class="overlay">
+      <div id="lobby-layout">
+        <div id="lobby-left">
+          <h1>Chicken Chase 3D</h1>
+          <p class="subtitle">
+            Scan to join (2–5 players), then click a player to be the
+            <strong>Chicken</strong>!
+          </p>
+          <img id="qr-img" src="/qr.svg" alt="Scan to join" />
+          <div id="player-list"></div>
+          <div class="actions">
+            <button id="random-chicken-button" class="secondary" disabled>
+              Random Chicken
+            </button>
+            <button id="start-button" class="primary" disabled>Start Chase</button>
+          </div>
+        </div>
+
+        <div id="lobby-right">
+          <div id="map-picker-header">
+            <span id="map-picker-title">Choose Arena (5 Maps)</span>
+            <button id="random-map-button" class="active" type="button">
+              🎲 Random Map
+            </button>
+          </div>
+          <div id="map-grid"></div>
+          <div id="map-picker-hint">
+            Picks a random arena each round. Click any map to preview it in 3D!
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="end-overlay" class="overlay hidden">
+      <h1 id="winner-title">Chicken Escaped!</h1>
+      <p id="winner-subtitle" class="subtitle"></p>
+      <div class="actions">
+        <button id="restart-button" class="primary">Play Again</button>
+      </div>
+    </div>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "Chicken Chase",
+  "minimumPlayers": 2,
+  "maximumPlayers": 5,
+  "launcher": {
+    "icon": "🐔",
+    "accent": "#facc15",
+    "tagline": "3D ranch chase — cowboys on the TV vs. a sneaky chicken on their phone!"
+  }
+}
