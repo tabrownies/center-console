@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rock Paper Scissors — Console</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body>
+  <!-- ================= LOBBY SCREEN ================= -->
+  <section id="lobby-screen" class="screen">
+    <header class="arena-header">
+      <div class="title-stack">
+        <button id="game-title" type="button" class="poster-title" title="Rock Paper Scissors">
+          ROCK PAPER SCISSORS
+        </button>
+        <div id="title-shout-bubble" class="shout-bubble hidden" aria-live="polite"></div>
+        <button id="easter-egg-badge" type="button" class="easter-egg-badge hidden">
+          LIZARD SPOCK MODE ACTIVE — CLICK TO RESET
+        </button>
+      </div>
+      <div class="header-actions">
+        <button id="music-toggle-button" type="button" class="poster-button poster-button-secondary">
+          Music: On
+        </button>
+      </div>
+    </header>
+
+    <div class="lobby-layout">
+      <div class="poster-panel roster-panel">
+        <div class="panel-heading">
+          <span>Arena Roster</span>
+          <span id="lobby-player-count" class="count-pill">0 / 128 Joined</span>
+        </div>
+
+        <div class="join-strip">
+          <img id="qr-image" alt="Scan QR code to join" />
+          <div class="join-copy">
+            <h2>Scan to Enter the Arena</h2>
+            <p>
+              Pick secretly on your phone. Outlast the Computer or climb a
+              single-elimination bracket of up to 128 players!
+            </p>
+          </div>
+        </div>
+
+        <div id="lobby-roster" class="roster-wall">
+          <div class="roster-empty">Waiting for challengers to scan in...</div>
+        </div>
+      </div>
+
+      <div class="poster-panel setup-panel">
+        <div class="panel-heading">
+          <span>Match Setup</span>
+          <span id="setup-format-badge" class="count-pill">2–128 Players</span>
+        </div>
+
+        <div class="option-group">
+          <div class="option-label">Game Mode</div>
+          <div class="pill-toggle-row" id="mode-selector">
+            <button type="button" class="option-pill active" data-mode="vs_computer">
+              Vs. Computer
+            </button>
+            <button type="button" class="option-pill" data-mode="tournament">
+              Tournament Bracket
+            </button>
+          </div>
+        </div>
+
+        <!-- Mode 1 Options -->
+        <div id="vs-computer-options" class="option-section">
+          <div class="option-group">
+            <div class="option-label">Elimination Rule</div>
+            <div class="pill-toggle-row" id="elimination-selector">
+              <button type="button" class="option-pill active" data-rule="losers_only">
+                Only Losers Out
+              </button>
+              <button type="button" class="option-pill" data-rule="losers_and_ties">
+                Losers &amp; Ties Out
+              </button>
+            </div>
+          </div>
+
+          <div class="mode-blurb">
+            Everyone throws simultaneously against the pre-locked Computer.
+            Last challenger standing wins — total wipeouts or final ties trigger an automatic redo!
+          </div>
+        </div>
+
+        <!-- Mode 2 Options -->
+        <div id="tournament-options" class="option-section hidden">
+          <div class="option-group">
+            <div class="option-label">Pre-Semifinal Pacing</div>
+            <div class="pill-toggle-row" id="pacing-selector">
+              <button type="button" class="option-pill active" data-pacing="synced">
+                Synced Room Rounds
+              </button>
+              <button type="button" class="option-pill" data-pacing="per_match">
+                Fast Per-Match
+              </button>
+            </div>
+          </div>
+
+          <div class="option-group">
+            <div class="option-label">Semifinals &amp; Grand Final</div>
+            <div class="pill-toggle-row" id="finals-selector">
+              <button type="button" class="option-pill" data-finals="best_of_1">
+                Best of 1
+              </button>
+              <button type="button" class="option-pill active" data-finals="best_of_3_final">
+                Best of 3 Final
+              </button>
+              <button type="button" class="option-pill" data-finals="best_of_3_semis_and_final">
+                Best of 3 Semis &amp; Final
+              </button>
+            </div>
+          </div>
+
+          <div class="mode-blurb" id="bracket-preview-copy">
+            Bracket automatically pads to a power of 2 with bots (never bot vs. bot in Round 1)
+            and zooms into Center Stage starting at the Semifinals!
+          </div>
+        </div>
+
+        <div class="lobby-footer">
+          <div id="lobby-status-text" class="lobby-status">
+            Need at least 2 players to start!
+          </div>
+          <button id="start-game-button" type="button" class="poster-button poster-button-primary" disabled>
+            Start Showdown
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= VS COMPUTER SCREEN ================= -->
+  <section id="vs-computer-screen" class="screen hidden">
+    <header class="play-topbar">
+      <div class="topbar-left">
+        <div id="cpu-round-tag" class="round-badge">ROUND 1</div>
+        <div id="cpu-rule-tag" class="meta-badge">ONLY LOSERS OUT</div>
+      </div>
+
+      <div class="scoreboard-counter">
+        <span class="counter-label">SURVIVORS</span>
+        <span id="cpu-survivor-counter" class="counter-digits">0</span>
+      </div>
+
+      <div class="topbar-right">
+        <div id="cpu-locked-tag" class="meta-badge">0 / 0 LOCKED</div>
+        <div id="cpu-timer-pill" class="timer-pill">10s</div>
+        <button id="cpu-lobby-button" type="button" class="poster-button poster-button-secondary">
+          Lobby
+        </button>
+      </div>
+    </header>
+
+    <div class="cpu-arena-stage">
+      <div class="cpu-showcase-card">
+        <div id="cpu-locked-stamp" class="cpu-locked-stamp">CPU LOCKED IN</div>
+        <div id="cpu-throw-display" class="cpu-throw-display"></div>
+        <div id="cpu-outcome-banner" class="cpu-outcome-banner hidden"></div>
+        <div id="cpu-matchup-strip" class="cpu-matchup-strip hidden"></div>
+      </div>
+
+      <div id="cpu-crowd-grid" class="crowd-grid"></div>
+    </div>
+  </section>
+
+  <!-- ================= TOURNAMENT SCREEN ================= -->
+  <section id="tournament-screen" class="screen hidden">
+    <header class="play-topbar">
+      <div class="topbar-left">
+        <div id="tournament-round-tag" class="round-badge">ROUND OF 16</div>
+        <div id="tournament-pacing-tag" class="meta-badge">SYNCED ROUNDS</div>
+      </div>
+
+      <div class="scoreboard-counter">
+        <span class="counter-label">DECIDED</span>
+        <span id="tournament-progress-counter" class="counter-digits">0 / 0</span>
+      </div>
+
+      <div class="topbar-right">
+        <div id="tournament-timer-pill" class="timer-pill">10s</div>
+        <button id="tournament-lobby-button" type="button" class="poster-button poster-button-secondary">
+          Lobby
+        </button>
+      </div>
+    </header>
+
+    <!-- Early rounds match board (Round of 128 through Quarterfinals) -->
+    <div id="tournament-board-view" class="tournament-board-view">
+      <div id="tournament-round-banner" class="round-status-strip">
+        Lock in your throw on your phone!
+      </div>
+      <div id="tournament-match-grid" class="tournament-match-grid"></div>
+    </div>
+
+    <!-- Center Stage Spotlight (Semifinals & Grand Final) -->
+    <div id="tournament-spotlight-view" class="tournament-spotlight-view hidden">
+      <div class="spotlight-label-row">
+        <div id="spotlight-match-title" class="spotlight-match-title">SEMIFINAL 1</div>
+        <div id="spotlight-series-tag" class="spotlight-series-tag">BEST OF 3</div>
+      </div>
+
+      <div class="spotlight-faceoff">
+        <div id="spotlight-left-fighter" class="fighter-panel fighter-left">
+          <div class="fighter-role-tag">CHALLENGER</div>
+          <div id="spotlight-left-name" class="fighter-name">Player 1</div>
+          <div id="spotlight-left-pips" class="series-pips"></div>
+          <div id="spotlight-left-status" class="fighter-status">CHOOSING...</div>
+        </div>
+
+        <div class="spotlight-center-clash">
+          <div id="spotlight-vs-crest" class="vs-crest">VS</div>
+          <div id="spotlight-battle-stage" class="spotlight-battle-stage hidden"></div>
+        </div>
+
+        <div id="spotlight-right-fighter" class="fighter-panel fighter-right">
+          <div class="fighter-role-tag">CHALLENGER</div>
+          <div id="spotlight-right-name" class="fighter-name">Player 2</div>
+          <div id="spotlight-right-pips" class="series-pips"></div>
+          <div id="spotlight-right-status" class="fighter-status">CHOOSING...</div>
+        </div>
+      </div>
+
+      <div id="spotlight-bracket-ribbon" class="spotlight-bracket-ribbon"></div>
+    </div>
+  </section>
+
+  <!-- ================= CHAMPION SCREEN ================= -->
+  <section id="champion-screen" class="screen hidden">
+    <div class="poster-panel champion-card">
+      <div class="champion-crown-badge">ARENA CHAMPION</div>
+      <div id="champion-name" class="champion-name">PLAYER ONE</div>
+      <div id="champion-subtitle" class="champion-subtitle">Last Challenger Standing</div>
+      <div id="champion-final-battle" class="champion-final-battle"></div>
+      <div class="champion-actions">
+        <button id="play-again-button" type="button" class="poster-button poster-button-primary">
+          Play Again
+        </button>
+        <button id="champion-lobby-button" type="button" class="poster-button poster-button-secondary">
+          Back to Lobby
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= GLOBAL REVEAL BEAT OVERLAY ================= -->
+  <div id="reveal-beat-overlay" class="reveal-beat-overlay hidden" aria-live="assertive">
+    <div id="reveal-beat-word" class="reveal-beat-word">ROCK</div>
+  </div>
+
+  <script type="module" src="./game.js"></script>
+</body>
+
+</html>

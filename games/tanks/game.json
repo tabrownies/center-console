@@ -1,0 +1,10 @@
+{
+  "name": "Tabletop Tanks",
+  "minimumPlayers": 1,
+  "maximumPlayers": 8,
+  "launcher": {
+    "icon": "🛡️",
+    "accent": "#f59e0b",
+    "tagline": "Top-down wooden tank battles in PvP Arena or 100-mission Campaign!"
+  }
+}

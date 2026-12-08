@@ -1,0 +1,10 @@
+{
+  "name": "Picture This!",
+  "minimumPlayers": 3,
+  "maximumPlayers": 12,
+  "launcher": {
+    "icon": "🎨",
+    "accent": "#f472b6",
+    "tagline": "Draw, guess, and watch every sketchbook derail."
+  }
+}

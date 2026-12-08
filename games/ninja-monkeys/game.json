@@ -1,0 +1,10 @@
+{
+  "name": "Bamboo Ninja Monkeys",
+  "minimumPlayers": 2,
+  "maximumPlayers": 8,
+  "launcher": {
+    "icon": "🥷",
+    "accent": "#22c55e",
+    "tagline": "Track invisible ninja monkeys by water ripples, footprints, and flying shurikens."
+  }
+}

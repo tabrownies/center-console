@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Match Tap — Console</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- ================= LOBBY ================= -->
+    <section id="lobby-screen" class="screen">
+      <div class="lobby-header">
+        <div class="title-wrap">
+          <h1>Match Tap</h1>
+        </div>
+        <button type="button" class="btn-secondary music-toggle-btn">🎵 Music: On</button>
+      </div>
+
+      <div class="lobby-grid">
+        <!-- Left: Join + Players -->
+        <div class="card-panel">
+          <div class="panel-title">
+            <span>Players</span>
+            <span id="player-count-label">0 joined</span>
+          </div>
+          <div class="qr-row">
+            <img id="qr-img" alt="Join QR code" />
+            <div class="qr-copy">
+              <h2>Scan to join on your phone</h2>
+              <p>
+                Images preload automatically in the lobby so card swaps are instant.
+                Up to 12 players!
+              </p>
+            </div>
+          </div>
+          <div id="player-list">
+            <span class="empty-hint">Waiting for players to scan and enter their name…</span>
+          </div>
+        </div>
+
+        <!-- Right: Modes + Settings + Start -->
+        <div class="card-panel">
+          <div class="panel-title"><span>Game Mode</span></div>
+
+          <div class="mode-grid">
+            <button type="button" class="mode-card" data-mode="solo">
+              <span class="mode-icon">⚡</span>
+              <span class="mode-name">Solo Speed</span>
+              <span class="mode-desc">Put 1 player in the hot seat. Beat the clock &amp; see split times!</span>
+            </button>
+            <button type="button" class="mode-card active" data-mode="race">
+              <span class="mode-icon">🏁</span>
+              <span class="mode-name">Card Race</span>
+              <span class="mode-desc">Empty your deck first! Plays until the Top 3 finish.</span>
+            </button>
+            <button type="button" class="mode-card" data-mode="blitz">
+              <span class="mode-icon">⏱️</span>
+              <span class="mode-name">Timed Blitz</span>
+              <span class="mode-desc">Most cards before time runs out + live progress graph!</span>
+            </button>
+          </div>
+
+          <div class="pack-bar">
+            <div class="pack-bar-header">
+              <span class="pack-bar-title">Image Pack</span>
+              <button id="open-pack-wizard-button" type="button" class="btn-secondary" style="padding: 5px 12px; font-size: 0.82rem;">
+                + Manage / Upload Packs
+              </button>
+            </div>
+            <div id="pack-pills" class="pack-pills"></div>
+            <div id="pack-status-note" class="pack-status-note"></div>
+          </div>
+
+          <div id="mode-config" class="config-block"></div>
+
+          <div id="lobby-highscores" class="lobby-highscores" style="display: none;">
+            <div class="panel-title"><span>🏆 Session Best Times</span></div>
+            <div id="lobby-hs-list" class="hs-list"></div>
+          </div>
+
+          <div class="start-bar">
+            <div id="start-status" class="start-status">Join on at least 1 phone to play</div>
+            <button id="start-button" type="button" class="btn-primary" disabled>
+              Start Game
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= COUNTDOWN ================= -->
+    <div id="countdown-overlay" class="hidden">
+      <div id="countdown-subtitle">Get ready!</div>
+      <div id="countdown-number">3</div>
+    </div>
+
+    <!-- ================= PLAYING ================= -->
+    <section id="play-screen" class="screen hidden">
+      <div id="found-banner">
+        <span id="found-player">Player</span>
+        <span>found</span>
+        <span class="found-img-box"><img id="found-img" alt="Matched" /></span>
+      </div>
+
+      <div class="play-topbar">
+        <div class="hud-left">
+          <div id="hud-mode" class="mode-pill">🏁 Card Race</div>
+          <div id="timer-display">0:00.0</div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;">
+          <button type="button" class="btn-secondary music-toggle-btn">🎵 Music: On</button>
+          <button id="abort-button" type="button" class="btn-secondary">Back to Lobby</button>
+        </div>
+      </div>
+
+      <div class="play-body">
+        <div class="tv-card-stage">
+          <div id="tv-card"></div>
+        </div>
+
+        <aside class="standings-rail">
+          <div class="panel-title">
+            <span id="standings-title">Standings</span>
+            <span id="standings-sub"></span>
+          </div>
+          <div id="live-standings"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================= END SCREEN ================= -->
+    <section id="end-screen" class="screen hidden">
+      <div class="end-container">
+        <div class="end-header">
+          <div>
+            <h2 id="end-title">Round Complete!</h2>
+            <div id="end-subtitle" class="end-subtitle"></div>
+          </div>
+          <div class="end-actions">
+            <button id="play-again-button" type="button" class="btn-primary">Play Again</button>
+            <button id="end-lobby-button" type="button" class="btn-secondary">Lobby</button>
+          </div>
+        </div>
+        <div id="end-content"></div>
+      </div>
+    </section>
+
+    <!-- ================= IMAGE PACK WIZARD MODAL ================= -->
+    <div id="pack-wizard-backdrop" class="wizard-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pack-wizard-title">
+      <div class="wizard-modal">
+        <div class="wizard-header">
+          <div>
+            <h2 id="pack-wizard-title">Image Pack Wizard</h2>
+            <p>Create custom picture packs or drop folders into <code>games/match-tap/assets/packs/</code>.</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button id="wizard-refresh-button" type="button" class="btn-secondary" style="padding:7px 12px;font-size:0.84rem;">Refresh</button>
+            <button id="wizard-close-button" type="button" class="btn-secondary" style="padding:7px 14px;font-size:0.86rem;">Close</button>
+          </div>
+        </div>
+
+        <div class="wizard-body">
+          <aside class="wizard-sidebar">
+            <div class="wizard-step-label">Step 1 · Choose or Create Pack</div>
+            <form id="wizard-create-form" class="wizard-create-form">
+              <input id="wizard-pack-name-input" class="wizard-input" type="text" maxlength="60" placeholder="New pack name (e.g. Family)" required />
+              <button id="wizard-create-button" type="submit" class="btn-primary" style="padding:9px 14px;font-size:0.88rem;">Create Pack</button>
+            </form>
+            <div id="wizard-pack-list" class="wizard-pack-list"></div>
+          </aside>
+
+          <div class="wizard-main">
+            <div id="wizard-empty-selection" style="display:none;color:#94a3b8;padding:24px 0;">
+              Create a new pack on the left, or select an existing pack to upload photos.
+            </div>
+
+            <div id="wizard-editor" style="display:flex;flex-direction:column;gap:14px;">
+              <div class="wizard-pack-topbar">
+                <div>
+                  <div class="wizard-step-label">Step 2 · Upload Images</div>
+                  <div id="wizard-active-pack-name" class="wizard-pack-heading">Pack</div>
+                </div>
+                <button id="wizard-delete-pack-button" type="button" class="btn-danger">Delete Pack</button>
+              </div>
+
+              <div class="wizard-meter-card">
+                <div class="wizard-meter-row">
+                  <span id="wizard-count-label">0 / 57 images</span>
+                  <span id="wizard-readiness-label" style="color:#94a3b8;"></span>
+                </div>
+                <div class="wizard-progress-track">
+                  <div id="wizard-progress-fill" class="wizard-progress-fill" style="width:0%;"></div>
+                  <div class="wizard-milestone-mark" style="left:54.4%;" title="31 images — Easy (6/card)"></div>
+                </div>
+                <div class="wizard-milestones">
+                  <span id="wizard-badge-easy" class="wizard-milestone-badge">31 images · Easy (6/card)</span>
+                  <span id="wizard-badge-classic" class="wizard-milestone-badge">57 images · Classic (8/card)</span>
+                </div>
+              </div>
+
+              <label id="wizard-dropzone" class="wizard-dropzone" for="wizard-file-input">
+                <strong>Drop images here or click to browse</strong>
+                <span>Select as many photos as you like (PNG, JPG, WebP, GIF, SVG) — auto-resized to 256×256 for fast phone loading.</span>
+                <input id="wizard-file-input" type="file" accept="image/*" multiple style="display:none;" />
+              </label>
+
+              <div id="wizard-upload-status" class="wizard-upload-status"></div>
+
+              <div id="wizard-thumbs" class="wizard-thumbs"></div>
+
+              <div class="wizard-tip">
+                <strong>Manual folder tip:</strong> You can also move or copy any folder of images directly into
+                <code>games/match-tap/assets/packs/&lt;pack-name&gt;/</code> (automatically <code>.gitignore</code>d) and click <strong>Refresh</strong>.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="wizard-footer">
+          <span id="wizard-footer-hint" style="font-size:0.84rem;color:#94a3b8;">Packs with fewer than 31 or 57 images automatically top up with built-in default icons.</span>
+          <button id="wizard-use-pack-button" type="button" class="btn-primary" style="padding:10px 20px;font-size:0.94rem;">Use This Pack</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>

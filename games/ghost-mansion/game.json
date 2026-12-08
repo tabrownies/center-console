@@ -1,0 +1,10 @@
+{
+  "name": "Ghost Mansion",
+  "minimumPlayers": 2,
+  "maximumPlayers": 9,
+  "launcher": {
+    "icon": "👻",
+    "accent": "#a855f7",
+    "tagline": "Hunt the invisible ghost with your flashlights."
+  }
+}

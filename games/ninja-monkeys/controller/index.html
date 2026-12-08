@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <title>Bamboo Ninja Monkeys — Controller</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100dvh;
+        overflow: hidden;
+        touch-action: none;
+        background: #052e16;
+        color: #fef9c3;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      .screen {
+        position: fixed;
+        inset: 0;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: max(8px, env(safe-area-inset-top)) 10px
+          max(10px, env(safe-area-inset-bottom));
+        gap: 8px;
+        text-align: center;
+      }
+      .screen.active {
+        display: flex;
+      }
+      .card {
+        width: 100%;
+        max-width: 360px;
+        background: #14532d;
+        border: 2px solid #4ade80;
+        border-radius: 16px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: center;
+      }
+      .pill {
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: #14532d;
+        border: 2px solid #4ade80;
+        font-weight: 700;
+        font-size: 0.9rem;
+      }
+
+      /* ---------------- Active Game Pad (Portrait, Maximized Map) ---------------- */
+      #screen-pad {
+        justify-content: space-between;
+        padding: max(6px, env(safe-area-inset-top)) 4px
+          max(12px, env(safe-area-inset-bottom));
+        gap: 6px;
+      }
+      #screen-pad.popped {
+        background: #1e293b;
+      }
+      #screen-pad.exposed {
+        background: #431407;
+      }
+
+      #pad-top {
+        width: 100%;
+        padding: 0 8px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        font-weight: 900;
+        font-size: 0.95rem;
+        flex-shrink: 0;
+      }
+      #shuriken-pips {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+      }
+      .shuriken-pip {
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        transform: rotate(45deg);
+        background: #e2e8f0;
+        border: 2px solid #0f172a;
+      }
+      .shuriken-pip.empty {
+        background: rgba(255, 255, 255, 0.14);
+        border-color: rgba(255, 255, 255, 0.25);
+      }
+
+      #status-banner {
+        padding: 0 8px;
+        font-size: 0.84rem;
+        font-weight: 800;
+        color: #fef08a;
+        flex-shrink: 0;
+        min-height: 1.2em;
+      }
+      #status-banner.alert {
+        color: #fca5a5;
+      }
+
+      /* Edge-to-edge full-width vision map viewport */
+      #vision-stage {
+        width: 100%;
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #vision-wrap {
+        width: 100%;
+        max-height: 100%;
+        aspect-ratio: 28 / 17;
+        border-radius: 10px;
+        overflow: hidden;
+        border: 2.5px solid #4ade80;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+        background: #14532d;
+      }
+      #screen-pad.exposed #vision-wrap {
+        border-color: #f97316;
+      }
+      #vision-canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      /* Sleek 2-control bottom bar: Left = Move Stick, Right = Drag-to-Aim Throw */
+      #pad-controls {
+        width: 100%;
+        padding: 6px 14px 4px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-shrink: 0;
+      }
+      .control-column {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 5px;
+      }
+      .stick-label {
+        font-size: 0.72rem;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: rgba(254, 249, 195, 0.72);
+      }
+      .stick-base {
+        width: 124px;
+        height: 124px;
+        border-radius: 50%;
+        background: rgba(5, 46, 22, 0.78);
+        border: 2.5px solid rgba(134, 239, 172, 0.5);
+        position: relative;
+        touch-action: none;
+        box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.35);
+      }
+      .stick-knob {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: #fef08a;
+        border: 3px solid #1c1917;
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
+        pointer-events: none;
+      }
+
+      /* Right: Drag-to-Aim Shuriken Throw Pad */
+      #throw-pad {
+        width: 124px;
+        height: 124px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 50% 35%, rgba(220, 38, 38, 0.38), rgba(127, 29, 29, 0.72));
+        border: 2.5px solid rgba(252, 165, 165, 0.65);
+        position: relative;
+        touch-action: none;
+        box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.35);
+      }
+      #throw-pad.aiming {
+        border-color: #fde047;
+        box-shadow: 0 0 0 3px rgba(253, 224, 71, 0.35), inset 0 4px 12px rgba(0, 0, 0, 0.35);
+      }
+      #throw-knob {
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        background: #dc2626;
+        border: 3px solid #1c1917;
+        color: #fef9c3;
+        font-size: 1.45rem;
+        font-weight: 900;
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+        pointer-events: none;
+      }
+      #throw-pad.aiming #throw-knob {
+        background: #f59e0b;
+        color: #1c1917;
+      }
+      #throw-pad.cancelling {
+        border-color: rgba(148, 163, 184, 0.8);
+        box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.45);
+      }
+      #throw-pad.cancelling #throw-knob {
+        background: #475569;
+        color: #e2e8f0;
+      }
+    </style>
+  </head>
+  <body>
+    <section id="screen-wait" class="screen active">
+      <h2 id="wait-title">Bamboo Ninja Monkeys</h2>
+      <p id="wait-subtitle" style="color: #bbf7d0; font-size: 0.95rem">
+        Connecting...
+      </p>
+      <div id="lobby-players" class="pill-row"></div>
+    </section>
+
+    <section id="screen-pad" class="screen">
+      <div id="pad-top">
+        <div id="player-name">Ninja</div>
+        <div id="shuriken-pips"></div>
+      </div>
+
+      <div id="status-banner">Move to stalk · Tap or drag Throw to aim &amp; fire!</div>
+
+      <div id="vision-stage">
+        <div id="vision-wrap">
+          <canvas id="vision-canvas" width="1120" height="680"></canvas>
+        </div>
+      </div>
+
+      <div id="pad-controls">
+        <div class="control-column">
+          <div id="move-stick" class="stick-base">
+            <div id="move-knob" class="stick-knob"></div>
+          </div>
+          <div class="stick-label">Move</div>
+        </div>
+
+        <div class="control-column">
+          <div id="throw-pad" role="button" aria-label="Tap or drag to aim and throw shuriken">
+            <div id="throw-knob">✦</div>
+          </div>
+          <div class="stick-label">Tap / Drag Throw</div>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

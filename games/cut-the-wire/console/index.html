@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cut the Wire! — Console</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body>
+  <!-- ================= LOBBY ================= -->
+  <section id="lobby-screen" class="screen">
+    <div class="lobby-header">
+      <h1 class="comic-title">✂️ Cut the Wire! 💣</h1>
+      <button type="button" class="btn-cream music-toggle-btn">🎵 Music: On</button>
+    </div>
+
+    <div class="lobby-grid">
+      <div class="comic-card lobby-panel">
+        <div class="panel-heading">
+          <span>Bomb Squad</span>
+          <span id="player-count-label">0 / 10 joined</span>
+        </div>
+        <div class="qr-row">
+          <img id="qr-img" alt="Join QR code" />
+          <div class="qr-copy">
+            <h2>Scan to join!</h2>
+            <p>
+              Everyone takes turns snipping one colored wire on the bomb. Last
+              survivor standing wins!
+            </p>
+          </div>
+        </div>
+        <div id="lobby-players"></div>
+      </div>
+
+      <div class="comic-card lobby-panel">
+        <div class="panel-heading"><span>How to Play</span><span>2–10 Players</span></div>
+        <div class="rules-box">
+          <div class="rule-item">
+            <span class="rule-emoji">✂️</span>
+            <span>On your turn, you have <strong>10 seconds</strong> to select a wire color on your phone and click
+              <strong>CUT THE WIRE!</strong></span>
+          </div>
+          <div class="rule-item">
+            <span class="rule-emoji">😬</span>
+            <span>Hold your breath during the suspense wait… <strong>GREEN</strong> means you're safe (and that wire
+              stays cut!).</span>
+          </div>
+          <div class="rule-item">
+            <span class="rule-emoji">💥</span>
+            <span>One wire triggers the <strong>3… 2… 1… KABOOM!</strong> countdown and blasts you out of the
+              game!</span>
+          </div>
+        </div>
+        <div class="lobby-footer">
+          <div id="lobby-status">Need at least 2 players to start!</div>
+          <button id="start-button" type="button" class="btn-boom" disabled>
+            Arm the Bomb!
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= PLAYING ================= -->
+  <section id="play-screen" class="screen hidden">
+    <div class="play-topbar">
+      <div id="round-tag" class="round-tag">💣 Bomb #1</div>
+      <div id="turn-banner">
+        <span id="turn-avatar">🕶️</span>
+        <div>
+          <div id="turn-headline">TIM'S TURN!</div>
+          <div id="turn-sub">Select a wire on your phone and click "Cut the Wire"!</div>
+        </div>
+        <div id="turn-timer-pill" class="hidden">10s</div>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="btn-cream music-toggle-btn">🎵 Music: On</button>
+        <button id="abort-button" type="button" class="btn-cream">Lobby</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <div id="stage-card">
+        <svg id="bomb-svg" viewBox="0 0 920 460" xmlns="http://www.w3.org/2000/svg">
+          <!-- Ground comic shadow -->
+          <ellipse cx="255" cy="396" rx="178" ry="22" fill="rgba(24,24,27,0.18)" />
+          <ellipse cx="755" cy="408" rx="84" ry="18" fill="rgba(24,24,27,0.14)" />
+
+          <!-- Wires layer (drawn dynamically between pipe end-cap & terminal box) -->
+          <g id="wires-layer"></g>
+
+          <!-- Right-side Terminal Block -->
+          <g id="terminal-block">
+            <rect x="690" y="54" width="160" height="352" rx="22" fill="#3f3f46" stroke="#18181b" stroke-width="6" />
+            <rect x="702" y="66" width="136" height="328" rx="14" fill="#52525b" stroke="#18181b" stroke-width="3" />
+            <!-- Bolts -->
+            <circle cx="716" cy="80" r="6" fill="#d4d4d8" stroke="#18181b" stroke-width="3" />
+            <circle cx="824" cy="80" r="6" fill="#d4d4d8" stroke="#18181b" stroke-width="3" />
+            <circle cx="716" cy="380" r="6" fill="#d4d4d8" stroke="#18181b" stroke-width="3" />
+            <circle cx="824" cy="380" r="6" fill="#d4d4d8" stroke="#18181b" stroke-width="3" />
+            <g id="terminal-labels"></g>
+          </g>
+
+          <!-- Cartoon Pipe Bomb -->
+          <g id="bomb-body-group">
+            <!-- Pressure gauge mounted on top of the pipe -->
+            <rect x="244" y="124" width="20" height="24" fill="#71717a" stroke="#18181b" stroke-width="5" />
+            <circle cx="254" cy="104" r="30" fill="#fffbeb" stroke="#18181b" stroke-width="6" />
+            <!-- Green -> Yellow -> Red pressure arc -->
+            <path d="M 234 114 A 21 21 0 0 1 248 84" fill="none" stroke="#22c55e" stroke-width="7"
+              stroke-linecap="round" />
+            <path d="M 248 84 A 21 21 0 0 1 268 88" fill="none" stroke="#facc15" stroke-width="7"
+              stroke-linecap="round" />
+            <path d="M 268 88 A 21 21 0 0 1 274 114" fill="none" stroke="#ef4444" stroke-width="7"
+              stroke-linecap="round" />
+            <line id="gauge-needle" x1="254" y1="104" x2="254" y2="83" stroke="#18181b" stroke-width="4.5"
+              stroke-linecap="round" />
+            <circle cx="254" cy="104" r="5.5" fill="#ef4444" stroke="#18181b" stroke-width="3" />
+
+            <!-- Blinking Dome Status Light on top-right of pipe -->
+            <rect x="318" y="132" width="36" height="16" rx="4" fill="#3f3f46" stroke="#18181b" stroke-width="4.5" />
+            <path id="bomb-led" d="M 322 134 A 14 14 0 0 1 350 134 Z" fill="#facc15" stroke="#18181b"
+              stroke-width="4.5" />
+
+            <!-- Steam / pressure puffs popping from pipe joints -->
+            <g class="steam-puff">
+              <circle cx="114" cy="116" r="14" fill="#ffffff" stroke="#18181b" stroke-width="3.5" />
+              <circle cx="128" cy="106" r="10" fill="#ffffff" stroke="#18181b" stroke-width="3.5" />
+            </g>
+            <g class="steam-puff" style="animation-delay: 260ms;">
+              <circle cx="386" cy="112" r="13" fill="#ffffff" stroke="#18181b" stroke-width="3.5" />
+              <circle cx="399" cy="103" r="9" fill="#ffffff" stroke="#18181b" stroke-width="3.5" />
+            </g>
+
+            <!-- Main Steel Pipe Body -->
+            <rect x="116" y="144" width="268" height="202" rx="18" fill="#71717a" stroke="#18181b" stroke-width="7" />
+            <!-- Metallic comic top sheen & bottom shadow -->
+            <rect x="122" y="154" width="256" height="26" rx="10" fill="#d4d4d8" opacity="0.55" />
+            <rect x="122" y="310" width="256" height="28" rx="10" fill="#27272a" opacity="0.5" />
+
+            <!-- Hazard stripe collar on left of pipe -->
+            <rect x="128" y="147" width="30" height="196" fill="#facc15" stroke="#18181b" stroke-width="4.5" />
+            <path
+              d="M 128 168 L 158 148 M 128 198 L 158 178 M 128 228 L 158 208 M 128 258 L 158 238 M 128 288 L 158 268 M 128 318 L 158 298 M 128 342 L 158 322"
+              stroke="#18181b" stroke-width="9" />
+
+            <!-- Left Bolted Pipe End-Cap + Thread Ridges -->
+            <rect x="100" y="132" width="26" height="226" rx="8" fill="#52525b" stroke="#18181b" stroke-width="6" />
+            <rect x="64" y="140" width="42" height="210" rx="14" fill="#3f3f46" stroke="#18181b" stroke-width="7" />
+            <rect x="70" y="152" width="14" height="44" rx="6" fill="#a1a1aa" opacity="0.45" />
+            <!-- Left end-cap bolts -->
+            <circle cx="85" cy="172" r="7" fill="#d4d4d8" stroke="#18181b" stroke-width="3.5" />
+            <circle cx="85" cy="245" r="7" fill="#d4d4d8" stroke="#18181b" stroke-width="3.5" />
+            <circle cx="85" cy="318" r="7" fill="#d4d4d8" stroke="#18181b" stroke-width="3.5" />
+
+            <!-- Right Bolted Wire-Manifold End-Cap -->
+            <rect x="376" y="132" width="26" height="226" rx="8" fill="#52525b" stroke="#18181b" stroke-width="6" />
+            <rect x="394" y="114" width="32" height="258" rx="12" fill="#3f3f46" stroke="#18181b" stroke-width="7" />
+
+            <!-- Comic Duct-Tape Strips holding the LCD Timer onto the pipe -->
+            <rect x="174" y="158" width="24" height="174" rx="4" fill="#a1a1aa" stroke="#18181b" stroke-width="4.5"
+              transform="rotate(-4 186 245)" />
+            <rect x="340" y="158" width="24" height="174" rx="4" fill="#a1a1aa" stroke="#18181b" stroke-width="4.5"
+              transform="rotate(4 352 245)" />
+
+            <!-- Digital LCD Timer Module taped to the front of the pipe -->
+            <rect x="176" y="186" width="186" height="118" rx="16" fill="#27272a" stroke="#18181b" stroke-width="6" />
+            <!-- Little rivets on timer housing -->
+            <circle cx="190" cy="200" r="4" fill="#71717a" />
+            <circle cx="348" cy="200" r="4" fill="#71717a" />
+            <circle cx="190" cy="290" r="4" fill="#71717a" />
+            <circle cx="348" cy="290" r="4" fill="#71717a" />
+
+            <rect id="lcd-bg" x="188" y="206" width="162" height="78" rx="10" fill="#09090b" stroke="#52525b"
+              stroke-width="3.5" />
+            <text id="lcd-text" x="269" y="258" text-anchor="middle" font-size="34" font-weight="900"
+              font-family="ui-monospace, SFMono-Regular, Menlo, monospace" fill="#facc15">ARMED</text>
+          </g>
+
+          <!-- Spark particles on snip -->
+          <g id="snip-sparks" style="opacity:0; pointer-events:none;">
+            <polygon points="0,-28 5,-8 26,-12 9,2 20,22 2,9 -14,22 -7,3 -26,-8 -6,-9" fill="#fef08a" stroke="#18181b"
+              stroke-width="3" />
+          </g>
+
+          <!-- Animated Cartoon Scissors (origin 0,0 = pivot right on the cut point!) -->
+          <g id="scissors-rig" class="open" style="opacity:0;">
+            <!-- Top blade & red handle -->
+            <g id="blade-top">
+              <path d="M -8 -4 L 78 -14 C 92 -14, 96 -4, 80 0 L -8 4 Z" fill="#e4e4e7" stroke="#18181b"
+                stroke-width="4.5" stroke-linejoin="round" />
+              <path d="M -6 -2 L -46 -18" stroke="#e4e4e7" stroke-width="10" stroke-linecap="round" />
+              <path d="M -6 -2 L -46 -18" stroke="#18181b" stroke-width="4" stroke-linecap="round" />
+              <ellipse cx="-68" cy="-28" rx="26" ry="17" fill="none" stroke="#18181b" stroke-width="14" />
+              <ellipse cx="-68" cy="-28" rx="26" ry="17" fill="none" stroke="#ef4444" stroke-width="7" />
+            </g>
+            <!-- Bottom blade & red handle -->
+            <g id="blade-bottom">
+              <path d="M -8 4 L 78 14 C 92 14, 96 4, 80 0 L -8 -4 Z" fill="#d4d4d8" stroke="#18181b" stroke-width="4.5"
+                stroke-linejoin="round" />
+              <path d="M -6 2 L -46 18" stroke="#d4d4d8" stroke-width="10" stroke-linecap="round" />
+              <path d="M -6 2 L -46 18" stroke="#18181b" stroke-width="4" stroke-linecap="round" />
+              <ellipse cx="-68" cy="28" rx="26" ry="17" fill="none" stroke="#18181b" stroke-width="14" />
+              <ellipse cx="-68" cy="28" rx="26" ry="17" fill="none" stroke="#ef4444" stroke-width="7" />
+            </g>
+            <!-- Pivot screw -->
+            <circle cx="0" cy="0" r="8" fill="#facc15" stroke="#18181b" stroke-width="4" />
+          </g>
+        </svg>
+
+        <!-- Clear instruction callout during picking -->
+        <div id="instruction-strip" class="hidden">
+          ✂️ Select a wire color on your phone and click "Cut the Wire"!
+        </div>
+
+        <!-- Comic Action Burst ("SNIP!", "PHEW!") -->
+        <div id="comic-burst">
+          <div id="comic-burst-badge" class="burst-badge burst-safe">PHEW!</div>
+        </div>
+
+        <!-- Full Comic KABOOM Overlay -->
+        <div id="kaboom-overlay">
+          <svg viewBox="0 0 800 420" style="width:94%;height:94%;">
+            <!-- Outer crimson explosion spikes -->
+            <polygon
+              points="400,12 456,96 558,28 548,126 676,92 616,184 764,210 622,256 710,348 564,314 548,404 448,334 400,408 352,334 252,404 236,314 90,348 178,256 36,210 184,184 124,92 252,126 242,28 344,96"
+              fill="#dc2626" stroke="#18181b" stroke-width="10" stroke-linejoin="round" />
+            <!-- Middle orange spikes -->
+            <polygon
+              points="400,48 446,120 528,68 518,148 622,128 572,196 688,214 576,248 644,316 530,290 516,362 438,306 400,368 362,306 284,362 270,290 156,316 224,248 112,214 228,196 178,128 282,148 272,68 354,120"
+              fill="#f97316" stroke="#18181b" stroke-width="7" stroke-linejoin="round" />
+            <!-- Inner blazing yellow core -->
+            <polygon
+              points="400,90 436,148 494,114 486,174 562,164 524,210 606,222 524,248 566,294 490,276 476,326 426,286 400,330 374,286 324,326 310,276 234,294 276,248 194,222 276,210 238,164 314,174 306,114 364,148"
+              fill="#fef08a" stroke="#18181b" stroke-width="5" stroke-linejoin="round" />
+            <text x="400" y="238" text-anchor="middle" font-size="104" font-weight="900" fill="#ffffff" stroke="#18181b"
+              stroke-width="14" paint-order="stroke" transform="rotate(-5 400 220)">KABOOM!</text>
+          </svg>
+        </div>
+
+        <!-- High-contrast Post-KABOOM Victim Banner -->
+        <div id="victim-callout">
+          <div class="victim-card">
+            <div class="victim-emoji">💥😵💥</div>
+            <div id="victim-headline">TIM GOT BLASTED!</div>
+            <div id="victim-sub">The RED wire was live!</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Player Lineup Bar -->
+    <div id="player-strip"></div>
+  </section>
+
+  <!-- ================= END SCREEN ================= -->
+  <section id="end-screen" class="screen hidden">
+    <div class="comic-card end-panel">
+      <div class="winner-trophy">🏆💣✨</div>
+      <h2 id="winner-heading">TIM SURVIVES!</h2>
+      <div id="winner-sub">Master Bomb Defuser — 4 wires snipped!</div>
+      <div id="standings-grid"></div>
+      <div class="end-actions">
+        <button id="play-again-button" type="button" class="btn-boom">Play Again!</button>
+        <button id="end-lobby-button" type="button" class="btn-cream">Back to Lobby</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="./game.js"></script>
+</body>
+
+</html>

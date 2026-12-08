@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tabletop Tanks — Console</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: #2b1d12;
+        color: #fef3c7;
+        font-family: system-ui, -apple-system, sans-serif;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        padding: 6px 12px 10px;
+        gap: 6px;
+      }
+      #hud {
+        width: 100%;
+        padding: 0 4px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        font-weight: 800;
+      }
+      #hud-scores {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: center;
+      }
+      .score-pill {
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: #3d2817;
+        border: 2px solid #a16207;
+        font-size: 0.85rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .score-pill.out {
+        opacity: 0.45;
+        text-decoration: line-through;
+      }
+      #board-wrap {
+        position: relative;
+        width: min(98vw, calc((100vh - 58px) * var(--board-ratio, 1.647059)));
+        aspect-ratio: 28 / 17;
+        border: 5px solid #5c3a1d;
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      #banner-overlay {
+        position: absolute;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        gap: 10px;
+        background: rgba(28, 18, 10, 0.45);
+        pointer-events: none;
+        text-align: center;
+      }
+      #banner-title {
+        font-size: 4rem;
+        font-weight: 900;
+        color: #fde047;
+        text-shadow: 0 4px 0 #1c1917, 0 8px 24px rgba(0, 0, 0, 0.6);
+      }
+      #banner-sub {
+        font-size: 1.3rem;
+        font-weight: 800;
+        color: #ffffff;
+        text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+      }
+      .overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        background: rgba(31, 20, 12, 0.96);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        text-align: center;
+        padding: 20px 28px;
+      }
+      .overlay.hidden {
+        display: none;
+      }
+      #lobby-layout {
+        width: min(1140px, 96vw);
+        display: grid;
+        grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+        gap: 28px;
+        align-items: center;
+      }
+      #lobby-left {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+      }
+      #lobby-right {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        background: rgba(61, 40, 23, 0.72);
+        border: 2px solid #854d0e;
+        border-radius: 16px;
+        padding: 16px;
+        text-align: left;
+      }
+      #mode-tabs {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .mode-tab {
+        padding: 10px 14px;
+        font-size: 0.96rem;
+        font-weight: 900;
+        border-radius: 12px;
+        background: #2b1d12;
+        color: #e7d5bc;
+        border: 2px solid #854d0e;
+      }
+      .mode-tab.active {
+        background: #f59e0b;
+        color: #1c1917;
+        border-color: #fde047;
+      }
+      #pvp-panel,
+      #campaign-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      #pvp-panel.hidden,
+      #campaign-panel.hidden {
+        display: none;
+      }
+      #campaign-top-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      #mission-stepper {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .step-btn {
+        padding: 6px 11px;
+        font-size: 0.85rem;
+        font-weight: 900;
+        border-radius: 8px;
+        background: #2b1d12;
+        color: #fef3c7;
+        border: 2px solid #854d0e;
+      }
+      #mission-label {
+        min-width: 145px;
+        text-align: center;
+        font-weight: 900;
+        font-size: 1rem;
+        color: #fde047;
+      }
+      #campaign-preview-row {
+        display: grid;
+        grid-template-columns: minmax(190px, 260px) minmax(0, 1fr);
+        gap: 14px;
+        align-items: center;
+      }
+      #campaign-preview-canvas {
+        width: 100%;
+        height: auto;
+        aspect-ratio: 28 / 17;
+        border-radius: 8px;
+        border: 2px solid #854d0e;
+      }
+      #campaign-intel {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      #campaign-chapter-title {
+        font-size: 1.05rem;
+        font-weight: 900;
+        color: #fef3c7;
+      }
+      #campaign-enemy-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .enemy-intel-pill {
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.8rem;
+        font-weight: 800;
+        background: #2b1d12;
+        border: 2px solid #a16207;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .enemy-swatch {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        border: 1.5px solid #1c1917;
+      }
+      #campaign-jump-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .jump-chip {
+        padding: 4px 10px;
+        font-size: 0.78rem;
+        font-weight: 800;
+        border-radius: 999px;
+        background: #2b1d12;
+        color: #e7d5bc;
+        border: 1.5px solid #854d0e;
+      }
+      .jump-chip.active {
+        background: #f59e0b;
+        color: #1c1917;
+        border-color: #fde047;
+      }
+      #campaign-best-note {
+        font-size: 0.8rem;
+        color: #d6c2a5;
+        font-weight: 700;
+      }
+      #map-picker-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      #pool-tabs {
+        display: inline-flex;
+        gap: 8px;
+      }
+      .pool-tab {
+        padding: 7px 14px;
+        font-size: 0.9rem;
+        font-weight: 800;
+        border-radius: 999px;
+        background: #2b1d12;
+        color: #e7d5bc;
+        border: 2px solid #854d0e;
+      }
+      .pool-tab.active {
+        background: #f59e0b;
+        color: #1c1917;
+        border-color: #fde047;
+      }
+      #lobby-actions {
+        display: inline-flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      #random-map-button,
+      #powerups-toggle-button {
+        padding: 7px 14px;
+        font-size: 0.88rem;
+        font-weight: 800;
+        border-radius: 999px;
+        background: #2b1d12;
+        color: #fef3c7;
+        border: 2px solid #854d0e;
+      }
+      #random-map-button.active,
+      #powerups-toggle-button.active {
+        background: #16a34a;
+        color: #ffffff;
+        border-color: #86efac;
+      }
+      #map-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .map-card {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 8px;
+        border-radius: 12px;
+        background: #2b1d12;
+        border: 2.5px solid #6e441e;
+        color: #fef3c7;
+        cursor: pointer;
+        text-align: center;
+        transition: transform 100ms ease, border-color 100ms ease;
+      }
+      .map-card:hover {
+        border-color: #f59e0b;
+        transform: translateY(-1px);
+      }
+      .map-card.active {
+        border-color: #fde047;
+        background: #4b2e16;
+        box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.35);
+      }
+      .map-card canvas {
+        width: 100%;
+        height: auto;
+        aspect-ratio: 28 / 17;
+        border-radius: 6px;
+        border: 1.5px solid #5c3a1d;
+      }
+      .map-card-name {
+        font-size: 0.88rem;
+        font-weight: 800;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #map-picker-hint {
+        font-size: 0.82rem;
+        color: #d6c2a5;
+        font-weight: 700;
+      }
+      h1 {
+        font-size: 2.5rem;
+        font-weight: 900;
+        color: #fde047;
+      }
+      .subtitle {
+        color: #e7d5bc;
+        font-size: 0.98rem;
+      }
+      #qr-img {
+        width: 176px;
+        height: 176px;
+        background: #ffffff;
+        padding: 10px;
+        border-radius: 14px;
+      }
+      #lobby-players {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: center;
+      }
+      .pill {
+        padding: 8px 16px;
+        border-radius: 999px;
+        background: #3d2817;
+        border: 2px solid #854d0e;
+        font-weight: 800;
+      }
+      button {
+        padding: 13px 28px;
+        font-size: 1.1rem;
+        font-weight: 900;
+        border: none;
+        border-radius: 10px;
+        background: #f59e0b;
+        color: #1c1917;
+        cursor: pointer;
+      }
+      button.icon-btn {
+        padding: 4px 12px;
+        font-size: 0.9rem;
+        background: #3d2817;
+        color: #fef3c7;
+        border: 1.5px solid #854d0e;
+        border-radius: 999px;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="hud">
+      <div id="round-info">Tabletop Tanks</div>
+      <div id="hud-scores"></div>
+    </div>
+
+    <div id="board-wrap">
+      <canvas id="arena" width="1120" height="680"></canvas>
+      <div id="banner-overlay">
+        <div id="banner-title">3</div>
+        <div id="banner-sub"></div>
+      </div>
+    </div>
+
+    <div id="lobby-overlay" class="overlay">
+      <div id="lobby-layout">
+        <div id="lobby-left">
+          <h1>Tabletop Tanks</h1>
+          <p id="lobby-subtitle" class="subtitle">
+            Scan to join (2–8 players) · First to 5 round wins!
+          </p>
+          <img id="qr-img" src="/qr.svg" alt="Scan to join" />
+          <div id="lobby-players"></div>
+          <button id="start-button" type="button" disabled>Start Battle</button>
+        </div>
+
+        <div id="lobby-right">
+          <div id="mode-tabs">
+            <button id="mode-pvp-button" class="mode-tab active" type="button">
+              ⚔️ PvP Arena (2–8P)
+            </button>
+            <button id="mode-campaign-button" class="mode-tab" type="button">
+              🎖️ 100-Level Campaign (1–4P)
+            </button>
+          </div>
+
+          <div id="pvp-panel">
+            <div id="map-picker-header">
+              <div id="pool-tabs">
+                <button id="pool-small-button" class="pool-tab active" type="button">
+                  2–4 Players (Small)
+                </button>
+                <button id="pool-large-button" class="pool-tab" type="button">
+                  5–8 Players (Large 3×)
+                </button>
+              </div>
+              <div id="lobby-actions">
+                <button id="powerups-toggle-button" class="active" type="button">
+                  🪂 Power-Ups: ON
+                </button>
+                <button id="random-map-button" class="active" type="button">
+                  🎲 Random Map
+                </button>
+              </div>
+            </div>
+            <div id="map-grid"></div>
+            <div id="map-picker-hint">
+              Auto-picks Small for 2–4 players and Large (3× area) for 5–8 players.
+            </div>
+          </div>
+
+          <div id="campaign-panel" class="hidden">
+            <div id="campaign-top-row">
+              <div id="mission-stepper">
+                <button id="mission-prev10-button" class="step-btn" type="button">-10</button>
+                <button id="mission-prev-button" class="step-btn" type="button">◀</button>
+                <span id="mission-label">Mission 1 / 100</span>
+                <button id="mission-next-button" class="step-btn" type="button">▶</button>
+                <button id="mission-next10-button" class="step-btn" type="button">+10</button>
+              </div>
+              <button id="campaign-powerups-button" class="pool-tab" type="button">
+                🪂 Power-Ups: OFF
+              </button>
+            </div>
+
+            <div id="campaign-preview-row">
+              <canvas id="campaign-preview-canvas" width="252" height="153"></canvas>
+              <div id="campaign-intel">
+                <div id="campaign-chapter-title">Boot Camp · First Contact</div>
+                <div id="campaign-enemy-pills"></div>
+                <div id="campaign-best-note">
+                  Solo / Co-op (1–4 players) · 3 shared lives · +1 ♥ every 5 missions cleared!
+                </div>
+              </div>
+            </div>
+
+            <div id="campaign-jump-row"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="end-overlay" class="overlay hidden">
+      <h1 id="match-winner-title">Champion!</h1>
+      <p id="match-winner-sub" class="subtitle"></p>
+      <div style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;">
+        <button id="retry-campaign-button" type="button" style="display: none;">
+          Retry Mission
+        </button>
+        <button id="restart-button" type="button">Back to Lobby</button>
+      </div>
+    </div>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Cut the Wire! — Controller</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body>
+  <!-- Waiting / Watching / Eliminated / Winner -->
+  <section id="status-view" class="view">
+    <div id="status-card" class="status-card">
+      <div id="status-pill">Connecting…</div>
+      <div id="status-emoji">💣</div>
+      <h2 id="status-title">Joining…</h2>
+      <p id="status-sub">Syncing with the TV console…</p>
+      <button id="change-name-btn" type="button" style="display: none;">Change Name</button>
+    </div>
+  </section>
+
+  <!-- Active Turn: Pick Wire Color + Hit CUT! -->
+  <section id="pick-view" class="view hidden">
+    <div class="pick-header">
+      <div>
+        <div class="pick-header-title">✂️ Your Turn! <span id="pick-avatar">🕶️</span></div>
+        <div id="pick-header-sub" class="pick-header-sub">Select a wire below and click "Cut the Wire"!</div>
+      </div>
+      <div id="pick-timer">10s</div>
+    </div>
+
+    <div class="pick-timer-track">
+      <div id="pick-timer-bar"></div>
+    </div>
+
+    <div id="wires-grid"></div>
+
+    <button id="cut-button" type="button" disabled>Select a wire above, then Cut the Wire</button>
+  </section>
+
+  <script type="module" src="./app.js"></script>
+</body>
+
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "SUMO Penguins",
+  "minimumPlayers": 2,
+  "maximumPlayers": 8,
+  "launcher": {
+    "icon": "🐧",
+    "accent": "#38bdf8",
+    "tagline": "Slingshot your penguins and knock rivals off the ice."
+  }
+}

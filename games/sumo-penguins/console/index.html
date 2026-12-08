@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SUMO Penguins — Console</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: #0c4a6e;
+        color: #f8fafc;
+        font-family: system-ui, -apple-system, sans-serif;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        overflow: hidden;
+      }
+      header {
+        width: 100%;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px 24px;
+        border-bottom: 1px solid rgba(125, 211, 252, 0.14);
+        gap: 12px;
+      }
+      .brand {
+        font-size: 1.2rem;
+        font-weight: 900;
+        color: #7dd3fc;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+      }
+      #hud-players {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: center;
+      }
+      .hud-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        white-space: nowrap;
+      }
+      #timer-badge {
+        font-size: 1.15rem;
+        font-weight: 900;
+        padding: 4px 14px;
+        border-radius: 999px;
+        background: rgba(125, 211, 252, 0.14);
+        border: 1px solid rgba(125, 211, 252, 0.35);
+        min-width: 66px;
+        text-align: center;
+      }
+      #timer-badge.hidden {
+        visibility: hidden;
+      }
+      #stage-wrap {
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 12px;
+        gap: 10px;
+      }
+      #arena-box {
+        position: relative;
+        height: min(calc(100vh - 130px), 86vw);
+        width: min(calc(100vh - 130px), 86vw);
+      }
+      #arena {
+        width: 100%;
+        height: 100%;
+        border-radius: 18px;
+        border: 2px solid rgba(125, 211, 252, 0.25);
+        background: #0b2545;
+        display: block;
+      }
+      #launch-countdown {
+        position: absolute;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        font-size: 7rem;
+        font-weight: 900;
+        color: #ffffff;
+        text-shadow: 0 6px 28px rgba(7, 25, 48, 0.9);
+        pointer-events: none;
+      }
+      #phase-bar {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-weight: 700;
+        color: #bae6fd;
+      }
+      .pill {
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: #0f294a;
+        border: 2px solid #38bdf8;
+        font-weight: 700;
+        font-size: 0.88rem;
+      }
+      .pill.out {
+        opacity: 0.4;
+        text-decoration: line-through;
+      }
+      .pill.locked {
+        background: rgba(34, 197, 94, 0.18);
+      }
+      .overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        background: rgba(7, 25, 48, 0.96);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        text-align: center;
+        padding: 24px;
+      }
+      .overlay.hidden {
+        display: none;
+      }
+      h1 {
+        font-size: 2.6rem;
+        font-weight: 900;
+      }
+      .subtitle {
+        color: #94a3b8;
+        font-size: 1.05rem;
+      }
+      #qr-img {
+        width: 196px;
+        height: 196px;
+        background: #ffffff;
+        padding: 10px;
+        border-radius: 14px;
+      }
+      #lobby-players {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: center;
+      }
+      #lobby-layout {
+        width: min(1040px, 95vw);
+        display: grid;
+        grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+        gap: 28px;
+        align-items: center;
+      }
+      #lobby-left {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+      }
+      #lobby-right {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        background: rgba(15, 41, 74, 0.85);
+        border: 2px solid #1e4976;
+        border-radius: 18px;
+        padding: 18px;
+        text-align: left;
+      }
+      #map-picker-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      #map-picker-title {
+        font-size: 1.05rem;
+        font-weight: 900;
+        color: #7dd3fc;
+      }
+      #random-map-button {
+        padding: 7px 14px;
+        font-size: 0.88rem;
+        font-weight: 800;
+        border-radius: 999px;
+        background: #0b2545;
+        color: #e0f2fe;
+        border: 2px solid #1e4976;
+      }
+      #random-map-button.active {
+        background: #16a34a;
+        color: #ffffff;
+        border-color: #86efac;
+      }
+      #map-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .map-card {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 10px;
+        border-radius: 14px;
+        background: #0b2545;
+        border: 2.5px solid #1e4976;
+        color: #f8fafc;
+        cursor: pointer;
+        text-align: center;
+        transition: transform 120ms ease, border-color 120ms ease;
+      }
+      .map-card:hover {
+        border-color: #38bdf8;
+        transform: translateY(-2px);
+      }
+      .map-card.active {
+        border-color: #fde047;
+        background: #133963;
+        box-shadow: 0 0 0 2px rgba(253, 224, 71, 0.35);
+      }
+      .map-card canvas {
+        width: 100%;
+        height: auto;
+        aspect-ratio: 1 / 1;
+        border-radius: 10px;
+      }
+      .map-card-name {
+        font-size: 0.94rem;
+        font-weight: 900;
+      }
+      .map-card-sub {
+        font-size: 0.78rem;
+        color: #94a3b8;
+        font-weight: 700;
+      }
+      #map-picker-hint {
+        font-size: 0.84rem;
+        color: #bae6fd;
+        font-weight: 700;
+      }
+      .rules-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+        width: 100%;
+        max-width: 860px;
+      }
+      .rule-card {
+        background: #0f294a;
+        border: 2px solid #1e4976;
+        border-radius: 14px;
+        padding: 20px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        text-align: left;
+      }
+      .rule-num {
+        font-size: 0.85rem;
+        font-weight: 900;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #7dd3fc;
+      }
+      .rule-title {
+        font-size: 1.2rem;
+        font-weight: 800;
+      }
+      .rule-body {
+        font-size: 0.95rem;
+        line-height: 1.45;
+        color: #cbd5e1;
+      }
+      button {
+        padding: 12px 28px;
+        font-size: 1.05rem;
+        font-weight: 800;
+        border: none;
+        border-radius: 10px;
+        background: #38bdf8;
+        color: #071930;
+        cursor: pointer;
+      }
+      button.secondary {
+        background: #1e3a5f;
+        color: #e0f2fe;
+        padding: 7px 16px;
+        font-size: 0.9rem;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">SUMO PENGUINS</div>
+      <div id="hud-players"></div>
+      <div class="hud-right">
+        <span id="turn-badge" style="font-weight: 700; color: #bae6fd">Lobby</span>
+        <span id="timer-badge" class="hidden">20s</span>
+      </div>
+    </header>
+
+    <div id="stage-wrap">
+      <div id="arena-box">
+        <canvas id="arena" width="900" height="900"></canvas>
+        <div id="launch-countdown">3</div>
+      </div>
+      <div id="phase-bar">
+        <span id="phase-text">Waiting...</span>
+        <button id="launch-now-button" class="secondary" style="display: none">
+          Launch Now
+        </button>
+      </div>
+    </div>
+
+    <!-- LOBBY -->
+    <div id="lobby-overlay" class="overlay">
+      <div id="lobby-layout">
+        <div id="lobby-left">
+          <h1>SUMO Penguins</h1>
+          <p class="subtitle">
+            Scan to join (2–8 players) · 2–4P get 2 penguins · 5–8P get 1 penguin
+          </p>
+          <img id="qr-img" src="/qr.svg" alt="Scan to join" />
+          <div id="lobby-players"></div>
+          <button id="start-button" type="button" disabled>Start Game</button>
+        </div>
+
+        <div id="lobby-right">
+          <div id="map-picker-header">
+            <span id="map-picker-title">Choose Iceberg Map</span>
+            <button id="random-map-button" class="active" type="button">
+              🎲 Random Map
+            </button>
+          </div>
+          <div id="map-grid"></div>
+          <div id="map-picker-hint">
+            Picks a random iceberg map each round.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HOW TO PLAY -->
+    <div id="intro-overlay" class="overlay hidden">
+      <h1>How to Play</h1>
+      <div class="rules-grid">
+        <div class="rule-card">
+          <div class="rule-num">Step 1</div>
+          <div class="rule-title">Secret Slingshot</div>
+          <p class="rule-body">
+            Touch your penguin on your phone and pull back to aim. Nobody else
+            can see where you're shooting!
+          </p>
+        </div>
+        <div class="rule-card">
+          <div class="rule-num">Step 2</div>
+          <div class="rule-title">Simultaneous Launch</div>
+          <p class="rule-body">
+            Once everyone locks in, all penguins launch at the exact same time
+            and bounce off each other across the slippery ice.
+          </p>
+        </div>
+        <div class="rule-card">
+          <div class="rule-num">Step 3</div>
+          <div class="rule-title">Shrinking Iceberg</div>
+          <p class="rule-body">
+            After every slide, the red cracked outer ring breaks into the ocean.
+            Last player on the ice wins!
+          </p>
+        </div>
+      </div>
+      <button id="intro-start-button" type="button">Start Round</button>
+    </div>
+
+    <!-- END OVERLAY -->
+    <div id="end-overlay" class="overlay hidden">
+      <h1 id="winner-title">Winner!</h1>
+      <p id="winner-subtitle" class="subtitle"></p>
+      <div style="display: flex; gap: 12px">
+        <button id="rematch-button" type="button">Play Again</button>
+        <button id="back-lobby-button" type="button" class="secondary" style="padding: 12px 24px; font-size: 1rem;">
+          Back to Lobby
+        </button>
+      </div>
+    </div>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>
