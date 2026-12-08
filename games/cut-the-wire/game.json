@@ -1,0 +1,10 @@
+{
+  "name": "Cut the Wire!",
+  "minimumPlayers": 2,
+  "maximumPlayers": 10,
+  "launcher": {
+    "icon": "💣",
+    "accent": "#ef4444",
+    "tagline": "Snip a wire, hold your breath, and pray it doesn't go KABOOM!"
+  }
+}

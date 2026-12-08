@@ -1,0 +1,342 @@
+import { createControllerClient } from "/sdk/controller.js";
+
+/**
+ * @typedef {import("../types.js").ControllerToConsoleMessage} ControllerToConsoleMessage
+ * @typedef {import("../types.js").ConsoleToControllerMessage} ConsoleToControllerMessage
+ * @typedef {import("../types.js").PickControllerState} PickControllerState
+ */
+
+/** @type {import("/sdk/controller.js").ControllerClient<ControllerToConsoleMessage, ConsoleToControllerMessage>} */
+const controller = createControllerClient();
+
+/**
+ * @param {string} id
+ * @returns {HTMLElement}
+ */
+function requireElement(id) {
+  const element = document.getElementById(id);
+  if (!element) {
+    throw new Error(`Missing required element #${id}`);
+  }
+  return element;
+}
+
+// DOM
+const statusView = requireElement("status-view");
+const statusCard = requireElement("status-card");
+const statusPill = requireElement("status-pill");
+const statusEmoji = requireElement("status-emoji");
+const statusTitle = requireElement("status-title");
+const statusSub = requireElement("status-sub");
+const changeNameBtn = /** @type {HTMLButtonElement} */ (requireElement("change-name-btn"));
+
+const pickView = requireElement("pick-view");
+const pickHeaderSub = requireElement("pick-header-sub");
+const pickAvatar = requireElement("pick-avatar");
+const pickTimerEl = requireElement("pick-timer");
+const pickTimerBarEl = requireElement("pick-timer-bar");
+const wiresGrid = requireElement("wires-grid");
+const cutButton = /** @type {HTMLButtonElement} */ (requireElement("cut-button"));
+
+let playerName = "";
+/** @type {PickControllerState | null} */
+let currentPickState = null;
+/** @type {string | null} */
+let selectedWireId = null;
+let localTurnDeadline = 0;
+let localTurnDurationMs = 10000;
+/** @type {ReturnType<typeof setInterval> | null} */
+let pickTimerInterval = null;
+/** @type {number | null} */
+let lastPickWarnSec = null;
+
+function stopPickTimer() {
+  if (pickTimerInterval !== null) {
+    clearInterval(pickTimerInterval);
+    pickTimerInterval = null;
+  }
+  localTurnDeadline = 0;
+  lastPickWarnSec = null;
+}
+
+function updatePickTimerUI() {
+  if (!localTurnDeadline) return;
+  const remainingMs = Math.max(0, localTurnDeadline - Date.now());
+  const secs = Math.ceil(remainingMs / 1000);
+  const pct = Math.max(0, Math.min(100, (remainingMs / localTurnDurationMs) * 100));
+  const isUrgent = secs <= 3;
+  const isWarn = secs <= 5 && !isUrgent;
+
+  pickTimerEl.textContent = `${secs}s`;
+  pickTimerEl.classList.toggle("warn", isWarn);
+  pickTimerEl.classList.toggle("urgent", isUrgent);
+  pickTimerBarEl.style.width = `${pct}%`;
+  pickTimerBarEl.classList.toggle("urgent", isUrgent);
+
+  if (secs >= 1 && secs <= 3 && lastPickWarnSec !== secs) {
+    lastPickWarnSec = secs;
+    controller.vibrate(22);
+  }
+}
+
+/** @param {PickControllerState} state */
+function syncPickTimer(state) {
+  localTurnDurationMs = state.turnDurationMs || 10000;
+  const rem = typeof state.turnRemainingMs === "number" ? state.turnRemainingMs : localTurnDurationMs;
+  localTurnDeadline = Date.now() + rem;
+  updatePickTimerUI();
+  if (pickTimerInterval === null) {
+    pickTimerInterval = setInterval(updatePickTimerUI, 100);
+  }
+}
+
+// ---------------- Views ----------------
+
+/** @param {"status" | "pick"} view */
+function showView(view) {
+  statusView.classList.toggle("hidden", view !== "status");
+  pickView.classList.toggle("hidden", view !== "pick");
+}
+
+/**
+ * @param {{
+ *   pill: string,
+ *   emoji: string,
+ *   title: string,
+ *   sub: string,
+ *   mood?: string,
+ *   showChangeName?: boolean,
+ * }} options
+ */
+function setStatus({ pill, emoji, title, sub, mood = "", showChangeName = false }) {
+  statusCard.className = `status-card${mood ? ` mood-${mood}` : ""}`;
+  statusPill.textContent = pill;
+  statusEmoji.textContent = emoji;
+  statusTitle.textContent = title;
+  statusSub.textContent = sub;
+  changeNameBtn.style.display = showChangeName ? "inline-block" : "none";
+  showView("status");
+}
+
+// ---------------- Wire Picker UI ----------------
+
+/** @param {PickControllerState} state */
+function renderPickView(state) {
+  currentPickState = state;
+  // Preserve selection if still uncut; otherwise clear
+  const stillValid = state.wires.some((w) => w.id === selectedWireId && !w.cut);
+  if (!stillValid) {
+    selectedWireId = state.selectedWireId ?? null;
+  }
+
+  pickAvatar.textContent = state.avatar || "🕶️";
+  pickHeaderSub.textContent = `Select a wire below and click "Cut the Wire"!`;
+  syncPickTimer(state);
+
+  wiresGrid.innerHTML = "";
+  for (const w of state.wires) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "wire-btn";
+    btn.style.background = w.hex;
+    btn.style.color = w.key === "yellow" || w.key === "cyan" ? "#18181b" : "#ffffff";
+
+    if (w.cut) {
+      btn.classList.add("cut");
+      btn.disabled = true;
+      btn.innerHTML = `<span>✂️ ${w.name}</span>`;
+    } else {
+      const isSelected = w.id === selectedWireId;
+      if (isSelected) btn.classList.add("selected");
+      btn.innerHTML = isSelected
+        ? `<span>${w.name}</span><span class="wire-selected-tag">✂️ AIMED</span>`
+        : `<span>${w.name}</span>`;
+
+      btn.addEventListener("click", () => {
+        selectedWireId = w.id;
+        controller.vibrate(18);
+        controller.send({ type: "hover_wire", wireId: w.id });
+        if (currentPickState) {
+          renderPickView(currentPickState);
+        }
+      });
+    }
+
+    wiresGrid.appendChild(btn);
+  }
+
+  const chosen = state.wires.find((w) => w.id === selectedWireId && !w.cut);
+  if (chosen) {
+    cutButton.disabled = false;
+    cutButton.classList.add("ready");
+    cutButton.textContent = `✂️ CUT THE WIRE! (${chosen.name.toUpperCase()})`;
+  } else {
+    cutButton.disabled = true;
+    cutButton.classList.remove("ready");
+    cutButton.textContent = "Select a wire above, then Cut the Wire";
+  }
+
+  showView("pick");
+}
+
+cutButton.addEventListener("click", () => {
+  if (!currentPickState || !selectedWireId) return;
+  const chosen = currentPickState.wires.find((w) => w.id === selectedWireId && !w.cut);
+  if (!chosen) return;
+
+  cutButton.disabled = true;
+  controller.vibrate([35, 25, 60]);
+  controller.send({ type: "cut_wire", wireId: chosen.id });
+});
+
+// ---------------- State Rendering ----------------
+
+/** @param {ConsoleToControllerMessage} state */
+function applyState(state) {
+  if (state.name) {
+    playerName = state.name;
+  }
+
+  if (state.screen === "lobby") {
+    stopPickTimer();
+    selectedWireId = null;
+    currentPickState = null;
+    setStatus({
+      pill: `${state.avatar || "🕶️"} ${playerName || "Joined"}`,
+      emoji: "💣",
+      title: "In Bomb Squad!",
+      sub: `${state.playerCount ?? 1} player${state.playerCount === 1 ? "" : "s"} joined — waiting for host to arm the bomb!`,
+      showChangeName: true,
+    });
+    return;
+  }
+
+  if (state.screen === "pick") {
+    const justBecameMyTurn = pickView.classList.contains("hidden");
+    if (justBecameMyTurn) {
+      selectedWireId = state.selectedWireId ?? null;
+      controller.vibrate([40, 30, 40]);
+    }
+    renderPickView(state);
+    return;
+  }
+
+  stopPickTimer();
+  selectedWireId = null;
+  currentPickState = null;
+
+  if (state.screen === "watch") {
+    const stage = state.visualStage;
+    const actor = state.isMyTurn ? "You" : state.currentPlayerName || "Someone";
+    if (stage === "snipping" || stage === "suspense") {
+      setStatus({
+        pill: `${state.avatar || "🕶️"} ${playerName}`,
+        emoji: "😬",
+        title: "Hold Your Breath…",
+        sub: `${state.isMyTurn ? "You" : state.lastCutPlayerName} snipped the ${(state.lastCutWireName || "").toUpperCase()} wire…`,
+      });
+    } else if (stage === "safe") {
+      if (state.isMyTurn) controller.vibrate(50);
+      setStatus({
+        pill: `${state.avatar || "🕶️"} ${playerName}`,
+        emoji: "😮‍💨",
+        title: "SAFE!! PHEW!",
+        sub: `The ${(state.lastCutWireName || "").toUpperCase()} wire was a dud!`,
+        mood: "safe",
+      });
+    } else if (stage === "countdown") {
+      controller.vibrate(70);
+      setStatus({
+        pill: `${state.avatar || "🕶️"} ${playerName}`,
+        emoji: "🚨",
+        title: `${state.countdownVal ?? ""}…`,
+        sub: state.isMyTurn ? "RUN FOR COVER!!" : `${state.lastCutPlayerName} hit the live wire!`,
+        mood: "danger",
+      });
+    } else if (stage === "boom") {
+      controller.vibrate([150, 50, 220]);
+      setStatus({
+        pill: `${state.avatar || "🕶️"} ${playerName}`,
+        emoji: "💥",
+        title: "KABOOM!!",
+        sub: state.isMyTurn
+          ? "You got blasted!"
+          : `${state.lastCutPlayerName} got blasted!`,
+        mood: "danger",
+      });
+    } else {
+      const hoverHint = state.hoveredWireName
+        ? `Eyeing the ${state.hoveredWireName.toUpperCase()} wire…`
+        : "Choosing which wire to snip…";
+      setStatus({
+        pill: `${state.avatar || "🕶️"} ${playerName}`,
+        emoji: state.currentPlayerAvatar || "👀",
+        title: `${actor}'s Turn`,
+        sub: hoverHint,
+      });
+    }
+    return;
+  }
+
+  if (state.screen === "eliminated") {
+    setStatus({
+      pill: "💥 Eliminated",
+      emoji: "😵",
+      title: "You Got Blasted!",
+      sub: `Survived ${state.cutsSurvived ?? 0} cut${state.cutsSurvived === 1 ? "" : "s"} — watching ${state.currentPlayerName || "the survivors"} sweat!`,
+      mood: "eliminated",
+    });
+    return;
+  }
+
+  if (state.screen === "spectator") {
+    setStatus({
+      pill: `${state.avatar || "👀"} ${playerName || "Spectator"}`,
+      emoji: "👀",
+      title: state.title || "Bomb Already Armed!",
+      sub: state.subtitle || "You'll join next game!",
+    });
+    return;
+  }
+
+  if (state.screen === "ended") {
+    if (state.isWinner) controller.vibrate([60, 40, 120]);
+    setStatus({
+      pill: state.isWinner ? "👑 Champion!" : `#${state.myRank ?? ""} Finish`,
+      emoji: state.isWinner ? "🏆" : "💥",
+      title: state.isWinner ? "YOU SURVIVED!" : `${state.winnerName} Wins!`,
+      sub: state.isWinner
+        ? `Master defuser — ${state.myCuts ?? 0} safe cuts!`
+        : `You survived ${state.myCuts ?? 0} cut${state.myCuts === 1 ? "" : "s"}. Check the TV!`,
+      mood: state.isWinner ? "winner" : "",
+    });
+  }
+}
+
+// ---------------- Name Entry & Connection ----------------
+
+controller.onNameChange((name) => {
+  if (name) {
+    playerName = name;
+  }
+});
+
+changeNameBtn.addEventListener("click", () => {
+  controller.promptName();
+});
+
+controller.onConnectionChange((connected) => {
+  if (!connected) stopPickTimer();
+});
+
+controller.onConsoleChange((connected) => {
+  if (!connected) stopPickTimer();
+});
+
+controller.onMessage((payload) => {
+  if (!payload || typeof payload !== "object") return;
+
+  if (payload.type === "state") {
+    applyState(payload);
+  }
+});
