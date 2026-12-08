@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en" data-cc-page="launcher">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Center Console — Choose a Game</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+
+    body {
+      background-color: #f5efe2;
+      background-image: radial-gradient(#ddd2bc 1.25px, transparent 1.25px);
+      background-size: 20px 20px;
+      color: #18181b;
+      font-family: "Avenir Next", ui-rounded, system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 32px;
+      background: #fffdf7;
+      border-bottom: 3px solid #18181b;
+    }
+
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 16px;
+      background: #e63946;
+      color: #fffdf7;
+      border: 3px solid #18181b;
+      box-shadow: 3px 3px 0 #18181b;
+      border-radius: 12px;
+      font-size: 1.25rem;
+      font-weight: 900;
+      letter-spacing: -0.01em;
+    }
+
+
+    #player-count-badge {
+      font-size: 0.95rem;
+      font-weight: 900;
+      padding: 7px 18px;
+      border-radius: 999px;
+      background: #ffcf56;
+      color: #18181b;
+      border: 3px solid #18181b;
+      box-shadow: 3px 3px 0 #18181b;
+    }
+
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 310px minmax(0, 1fr);
+      gap: 28px;
+      padding: 28px 32px;
+      align-items: start;
+      max-width: 1280px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+
+    @media (max-width: 860px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+    }
+
+
+    .join-panel {
+      background: #fffdf7;
+      border: 3px solid #18181b;
+      box-shadow: 5px 5px 0 #18181b;
+      border-radius: 20px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      text-align: center;
+    }
+
+
+    .join-panel h2 {
+      font-size: 1.05rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+
+      #qr-image {
+        width: 196px;
+        height: 196px;
+        background: #ffffff;
+        padding: 10px;
+        border: 3px solid #18181b;
+        border-radius: 14px;
+      }
+
+
+      #join-url {
+        font-size: 0.86rem;
+        color: #57534e;
+        font-family: ui-monospace, SFMono-Regular, monospace;
+        font-weight: 700;
+        word-break: break-all;
+      }
+
+
+      .roster-divider {
+        width: 100%;
+        border-top: 2px solid #e5dccb;
+        padding-top: 14px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+
+
+      .roster-label {
+        font-size: 0.78rem;
+        font-weight: 900;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #57534e;
+      }
+
+
+      #roster {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: center;
+        width: 100%;
+      }
+
+
+      .roster-empty {
+        color: #78716c;
+        font-size: 0.88rem;
+        font-weight: 600;
+      }
+
+
+      .pill {
+        padding: 5px 13px;
+        border-radius: 999px;
+        background: #fff3c4;
+        color: #18181b;
+        border: 2.5px solid #18181b;
+        box-shadow: 2px 2px 0 #18181b;
+        font-weight: 800;
+        font-size: 0.88rem;
+      }
+
+
+      .games-section {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+
+      .games-heading {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+
+      .games-section h1 {
+        font-size: 1.75rem;
+        font-weight: 900;
+        letter-spacing: -0.01em;
+      }
+
+
+      #games-count {
+        font-size: 0.88rem;
+        font-weight: 800;
+        color: #57534e;
+      }
+
+
+      #games-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+        gap: 20px;
+      }
+
+
+      .game-card {
+        background: #fffdf7;
+        border: 3px solid #18181b;
+        box-shadow: 5px 5px 0 #18181b;
+        border-radius: 18px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        text-align: left;
+        color: #18181b;
+        cursor: pointer;
+        transition:
+          transform 110ms ease,
+          box-shadow 110ms ease;
+      }
+
+
+      .game-card:hover {
+        transform: translate(-2px, -2px);
+        box-shadow: 7px 7px 0 #18181b;
+      }
+
+
+      .game-card:active {
+        transform: translate(3px, 3px);
+        box-shadow: 2px 2px 0 #18181b;
+      }
+
+
+      .game-card:disabled {
+        opacity: 0.7;
+        cursor: wait;
+      }
+
+
+      .cartridge-cap {
+        background-color: var(--accent, #38bdf8);
+        background-image: radial-gradient(rgba(24, 24, 27, 0.14) 1.4px,
+            transparent 1.4px);
+        background-size: 9px 9px;
+        border-bottom: 3px solid #18181b;
+        padding: 11px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .cartridge-ridges {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        width: 42px;
+      }
+
+      .cartridge-ridges span {
+        display: block;
+        height: 2.5px;
+        width: 100%;
+        border-radius: 999px;
+        background: rgba(24, 24, 27, 0.42);
+      }
+
+      .players-tag {
+        font-size: 0.78rem;
+        font-weight: 900;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: #fffdf7;
+        border: 2px solid #18181b;
+        color: #18181b;
+      }
+
+      .cartridge-body {
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        flex: 1;
+      }
+
+      .game-title {
+        font-size: 1.3rem;
+        font-weight: 900;
+        line-height: 1.2;
+      }
+
+      .game-tagline {
+        font-size: 0.9rem;
+        color: #57534e;
+        line-height: 1.4;
+      }
+
+      .game-footer {
+        width: 100%;
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        margin-top: auto;
+        padding-top: 10px;
+      }
+
+      .ready-tag {
+        font-size: 0.82rem;
+        font-weight: 900;
+        padding: 4px 12px;
+        border-radius: 8px;
+        background: #22c55e;
+        color: #ffffff;
+        border: 2.5px solid #18181b;
+      }
+
+      .need-tag {
+        font-size: 0.82rem;
+        font-weight: 800;
+        padding: 4px 12px;
+        border-radius: 8px;
+        background: #ebe4d5;
+        color: #57534e;
+        border: 2.5px solid #18181b;
+      }
+
+      .empty-state {
+        grid-column: 1 / -1;
+        background: #fffdf7;
+        border: 3px dashed #18181b;
+        border-radius: 20px;
+        padding: 42px 28px;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .empty-title {
+        font-size: 1.25rem;
+        font-weight: 900;
+        color: #18181b;
+      }
+
+      .empty-copy {
+        font-size: 0.92rem;
+        color: #57534e;
+        line-height: 1.5;
+        max-width: 440px;
+      }
+
+      .empty-copy code {
+        background: #ebe4d5;
+        padding: 2px 6px;
+        border-radius: 6px;
+        font-size: 0.85em;
+        color: #18181b;
+        font-weight: 700;
+      }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div class="brand">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="6" width="20" height="12" rx="4" />
+        <path d="M6 12h4M8 10v4" />
+        <circle cx="15.5" cy="11" r="1" fill="currentColor" />
+        <circle cx="18" cy="13.5" r="1" fill="currentColor" />
+      </svg>
+      <span>Center Console</span>
+    </div>
+    <div id="player-count-badge">0 players joined</div>
+  </header>
+
+  <main>
+    <aside class="join-panel">
+      <h2>Scan to Join</h2>
+      <img id="qr-image" src="/qr.svg" alt="Scan to join" />
+      <div id="join-url"></div>
+      <div class="roster-divider">
+        <div class="roster-label">Players in Room</div>
+        <div id="roster">
+          <span class="roster-empty">Waiting for phones...</span>
+        </div>
+      </div>
+    </aside>
+
+    <section class="games-section">
+      <div class="games-heading">
+        <h1>Choose a Game</h1>
+        <span id="games-count"></span>
+      </div>
+      <div id="games-grid"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { createConsoleClient } from "/sdk/console.js";
+    import { escapeHtml } from "/sdk/tools/html.js";
+
+    const consoleClient = createConsoleClient();
+    const playerCountBadge = document.getElementById("player-count-badge");
+    const joinUrlElement = document.getElementById("join-url");
+    const rosterElement = document.getElementById("roster");
+    const gamesCountElement = document.getElementById("games-count");
+    const gamesGrid = document.getElementById("games-grid");
+
+    let games = [];
+    let roster = [];
+
+    function renderRoster() {
+      const count = roster.length;
+      playerCountBadge.textContent = `${count} player${count === 1 ? "" : "s"} joined`;
+      if (count === 0) {
+        rosterElement.innerHTML = `<span class="roster-empty">Waiting for phones...</span>`;
+      } else {
+        rosterElement.innerHTML = roster
+          .map(
+            (player) =>
+              `<span class="pill">${escapeHtml(player.name)}</span>`
+          )
+          .join("");
+      }
+      renderGames();
+    }
+
+    function renderGames() {
+      const count = roster.length;
+      gamesCountElement.textContent = `${games.length} installed`;
+      gamesGrid.innerHTML = "";
+
+      if (games.length === 0) {
+        gamesGrid.innerHTML = `
+            <div class="empty-state">
+              <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="#18181b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 8h24l4 4v28a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Z" fill="#ffcf56"/>
+                <rect x="14" y="18" width="20" height="14" rx="2" fill="#fffdf7"/>
+                <line x1="14" y1="12" x2="26" y2="12"/>
+                <line x1="18" y1="36" x2="30" y2="36"/>
+              </svg>
+              <div class="empty-title">No games installed yet</div>
+              <div class="empty-copy">
+                Add a game folder with <code>console/</code> and <code>controller/</code> directories inside <code>games/</code> and restart the server.
+              </div>
+            </div>
+          `;
+        return;
+      }
+
+      for (const game of games) {
+        const accent = game.launcher?.accent || "#38bdf8";
+        const tagline =
+          game.launcher?.tagline || "Party game on Center Console.";
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "game-card";
+        card.style.setProperty("--accent", accent);
+        const ready = count >= game.minimumPlayers;
+        card.innerHTML = `
+          <div class="cartridge-cap">
+            <div class="cartridge-ridges" aria-hidden="true">
+              <span></span>
+              <span></span>
+            </div>
+            <span class="players-tag">${game.minimumPlayers}–${game.maximumPlayers} players</span>
+        </div>
+        <div class="cartridge-body">
+          <div class="game-title">${escapeHtml(game.name)}</div>
+          <div class="game-tagline">${escapeHtml(tagline)}</div>
+          <div class="game-footer">
+            <span class="${ready ? " ready-tag" : "need-tag"}">
+            ${ready ? "Play →" : `Needs ${game.minimumPlayers}+`}
+          </span>
+        </div>
+      </div>
+          `;
+        card.addEventListener("click", async () => {
+          card.disabled = true;
+          await fetch("/api/launcher/select", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ gameId: game.id }),
+          });
+          location.reload();
+        });
+        gamesGrid.appendChild(card);
+      }
+    }
+
+    function syncRosterFromSdk() {
+      roster = consoleClient
+        .getPlayers()
+        .map((playerId) => ({
+          playerId,
+          name: consoleClient.getPlayerName(playerId),
+        }))
+        .filter((player) => Boolean(player.name));
+      renderRoster();
+    }
+
+      const launcherState = await fetch("/api/launcher").then((response) =>
+      response.json()
+    );
+      games = launcherState.games ?? [];
+      roster = launcherState.players ?? [];
+      joinUrlElement.textContent = launcherState.joinUrl ?? "";
+      renderRoster();
+
+      consoleClient.onPlayerJoin(syncRosterFromSdk);
+      consoleClient.onPlayerNameChange(syncRosterFromSdk);
+      consoleClient.onPlayerLeave(syncRosterFromSdk);
+  </script>
+</body>
+
+</html>

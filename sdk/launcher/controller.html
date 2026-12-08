@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en" data-cc-page="launcher">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Center Console — Controller</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background-color: #f5efe2;
+      background-image: radial-gradient(#ddd2bc 1.25px, transparent 1.25px);
+      background-size: 20px 20px;
+      color: #18181b;
+      font-family: "Avenir Next", ui-rounded, system-ui, -apple-system, sans-serif;
+    }
+
+      #application {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+      }
+
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: max(12px, env(safe-area-inset-top)) 18px 12px;
+        background: #fffdf7;
+        border-bottom: 3px solid #18181b;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 12px;
+        background: #e63946;
+        color: #fffdf7;
+        border: 2.5px solid #18181b;
+        box-shadow: 2.5px 2.5px 0 #18181b;
+        border-radius: 10px;
+        font-size: 0.95rem;
+        font-weight: 900;
+        letter-spacing: -0.01em;
+      }
+
+      #player-badge {
+        font-size: 0.85rem;
+        font-weight: 900;
+        color: #18181b;
+      }
+
+      .content {
+        flex: 1;
+        width: 100%;
+        max-width: 460px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        padding: 18px 18px max(20px, env(safe-area-inset-bottom));
+        gap: 14px;
+      }
+
+      .view {
+        display: none;
+        flex: 1;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        text-align: center;
+      }
+
+      .view.active {
+        display: flex;
+      }
+
+      .card {
+        width: 100%;
+        background: #fffdf7;
+        border: 3px solid #18181b;
+        box-shadow: 5px 5px 0 #18181b;
+        border-radius: 20px;
+        padding: 24px 20px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+      }
+
+      h2 {
+        font-size: 1.45rem;
+        font-weight: 900;
+        line-height: 1.2;
+      }
+
+      .muted {
+        color: #57534e;
+        font-size: 0.94rem;
+        line-height: 1.45;
+      }
+
+      input[type="text"] {
+        width: 100%;
+        padding: 14px;
+        border-radius: 12px;
+        border: 3px solid #18181b;
+        background: #ffffff;
+        color: #18181b;
+        font-size: 1.05rem;
+        font-weight: 800;
+        text-align: center;
+        outline: none;
+      }
+
+      input[type="text"]:focus {
+        box-shadow: 3px 3px 0 #e63946;
+      }
+
+      button {
+        width: 100%;
+        padding: 14px;
+        border-radius: 12px;
+        border: 3px solid #18181b;
+        box-shadow: 4px 4px 0 #18181b;
+        background: #e63946;
+        color: #fffdf7;
+        font-size: 1.05rem;
+        font-weight: 900;
+        cursor: pointer;
+        touch-action: manipulation;
+        transition:
+          transform 100ms ease,
+          box-shadow 100ms ease;
+      }
+
+      button:active {
+        transform: translate(2px, 2px);
+        box-shadow: 2px 2px 0 #18181b;
+      }
+
+      button.secondary {
+        width: auto;
+        padding: 8px 16px;
+        font-size: 0.85rem;
+        border-width: 2.5px;
+        box-shadow: 2.5px 2.5px 0 #18181b;
+        background: #f5efe2;
+        color: #18181b;
+      }
+
+      .roster-divider {
+        width: 100%;
+        border-top: 2px solid #e5dccb;
+        padding-top: 14px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .roster-label {
+        font-size: 0.76rem;
+        font-weight: 900;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #57534e;
+      }
+
+      .pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: center;
+      }
+
+      .pill {
+        padding: 5px 13px;
+        border-radius: 999px;
+        background: #fff3c4;
+        color: #18181b;
+        border: 2.5px solid #18181b;
+        box-shadow: 2px 2px 0 #18181b;
+        font-weight: 800;
+        font-size: 0.88rem;
+      }
+
+        .connection-banner {
+          font-size: 0.86rem;
+          font-weight: 800;
+          padding: 10px 14px;
+          border-radius: 12px;
+          text-align: center;
+          line-height: 1.35;
+          background: #ffcf56;
+          border: 2.5px solid #18181b;
+          box-shadow: 3px 3px 0 #18181b;
+          color: #18181b;
+        }
+
+          .connection-banner.error {
+            background: #fecaca;
+            color: #7f1d1d;
+          }
+
+            .connection-banner.hidden {
+              display: none;
+            }
+  </style>
+</head>
+
+<body>
+    <div id="application">
+      <header>
+        <span class="brand">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="6" width="20" height="12" rx="4" />
+            <path d="M6 12h4M8 10v4" />
+            <circle cx="15.5" cy="11" r="1" fill="currentColor" />
+            <circle cx="18" cy="13.5" r="1" fill="currentColor" />
+          </svg>
+          <span>Center Console</span>
+        </span>
+        <span id="player-badge"></span>
+      </header>
+
+      <div class="content">
+        <div id="connection-banner" class="connection-banner">Connecting to TV…</div>
+
+        <section id="view-name" class="view active">
+          <form id="name-form" class="card">
+            <h2>Join the Room</h2>
+            <p class="muted">
+              Enter your name once—you'll stay in as you switch games.
+            </p>
+            <input id="name-input" type="text" maxlength="20" placeholder="Your name" autocomplete="off" required />
+            <button id="join-button" type="submit">Join Room</button>
+          </form>
+        </section>
+
+        <section id="view-ready" class="view">
+          <div class="card">
+            <h2 id="ready-title">You're In!</h2>
+            <p id="ready-subtitle" class="muted">
+              Look at the TV to choose a game. Your phone switches automatically
+              when a game starts.
+            </p>
+            <button id="change-name-button" type="button" class="secondary">
+              Change Name
+            </button>
+            <div class="roster-divider">
+              <div class="roster-label">Players in Room</div>
+              <div id="roster" class="pill-row"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <script type="module">
+      import { createControllerClient } from "/sdk/controller.js";
+      import { escapeHtml } from "/sdk/tools/html.js";
+
+      const NAME_KEY = "centerconsole_player_name";
+      const controller = createControllerClient({
+        promptName: false,
+        showConnectionStatus: false,
+      });
+
+      const playerBadge = document.getElementById("player-badge");
+      const connectionBanner = document.getElementById("connection-banner");
+      const viewName = document.getElementById("view-name");
+      const viewReady = document.getElementById("view-ready");
+      const nameForm = document.getElementById("name-form");
+      const nameInput = document.getElementById("name-input");
+      const readyTitle = document.getElementById("ready-title");
+      const readySubtitle = document.getElementById("ready-subtitle");
+      const rosterElement = document.getElementById("roster");
+      const changeNameButton = document.getElementById("change-name-button");
+
+      let savedName = "";
+      let pendingName = "";
+      let isConnected = false;
+      let isEditingName = false;
+      let everConnected = false;
+      let connectWarningTimer = null;
+
+        for (const getStorage of [() => localStorage, () => sessionStorage]) {
+          try {
+            const value = getStorage().getItem(NAME_KEY);
+            if (value) {
+              savedName = value;
+              break;
+            }
+          } catch {
+            // ignore
+          }
+        }
+        if (savedName) nameInput.value = savedName;
+
+        function persistName(name) {
+            for (const getStorage of [() => localStorage, () => sessionStorage]) {
+              try {
+                getStorage().setItem(NAME_KEY, name);
+              } catch {
+                // ignore
+              }
+            }
+          }
+
+          function showView(ready) {
+            viewName.classList.toggle("active", !ready);
+            viewReady.classList.toggle("active", ready);
+          }
+
+          function setBanner(text, isError = false) {
+            if (!text) {
+              connectionBanner.classList.add("hidden");
+              connectionBanner.classList.remove("error");
+              return;
+            }
+            connectionBanner.textContent = text;
+            connectionBanner.classList.remove("hidden");
+            connectionBanner.classList.toggle("error", isError);
+          }
+
+          connectWarningTimer = setTimeout(() => {
+            if (!everConnected) {
+              setBanner(
+                "Still trying to connect to TV… If you're in Safari Private Browsing, switch to a normal Safari tab.",
+                true
+              );
+            }
+          }, 3000);
+
+          function sendName(name) {
+            savedName = name;
+            pendingName = name;
+            isEditingName = false;
+            persistName(savedName);
+            playerBadge.textContent = savedName;
+            controller.setName(savedName);
+            if (isConnected) {
+              readyTitle.textContent = `Joining as ${savedName}…`;
+              readySubtitle.textContent = "Confirming with TV…";
+              showView(true);
+            } else {
+              setBanner(
+                "Not connected to TV yet — waiting to send your name… (If in Safari Private Browsing, try normal Safari.)",
+                true
+              );
+            }
+          }
+
+          nameForm.addEventListener("submit", (event) => {
+            event.preventDefault();
+            const trimmed = nameInput.value.trim().slice(0, 20);
+            if (trimmed) sendName(trimmed);
+          });
+
+          changeNameButton.addEventListener("click", () => {
+            isEditingName = true;
+            nameInput.value = savedName;
+            showView(false);
+            nameInput.focus();
+          });
+
+          controller.onConnectionChange((connected) => {
+            isConnected = connected;
+            if (connected) {
+              everConnected = true;
+              if (connectWarningTimer) {
+                clearTimeout(connectWarningTimer);
+                connectWarningTimer = null;
+              }
+              setBanner("");
+              // Re-send name if user already submitted before/during reconnect
+              if (pendingName) {
+                controller.setName(pendingName);
+              }
+            } else {
+              setBanner(
+                everConnected
+                  ? "Disconnected from TV — reconnecting…"
+                  : "Can't connect to TV (WebSocket blocked). If you're in Safari Private Browsing, open this link in a normal Safari tab.",
+                true
+              );
+            }
+          });
+
+          controller.onNameChange((name) => {
+            if (name) {
+              savedName = name;
+              pendingName = name;
+              persistName(savedName);
+              playerBadge.textContent = savedName;
+              readyTitle.textContent = `You're in, ${savedName}!`;
+              readySubtitle.textContent =
+                "Look at the TV to choose a game. Your phone switches automatically when a game starts.";
+              if (!isEditingName) {
+                showView(true);
+              }
+            } else if (!isEditingName) {
+              if (pendingName && isConnected) {
+                controller.setName(pendingName);
+              } else {
+                if (savedName) nameInput.value = savedName;
+                showView(false);
+              }
+            }
+          });
+
+          controller.onMessage((message) => {
+            if (!message || message.type !== "launcher_state") return;
+
+            const players = message.players ?? [];
+            rosterElement.innerHTML = players
+              .map(
+                (player) => `<span class="pill">${escapeHtml(player.name)}</span>`
+              )
+              .join("");
+          });
+    </script>
+</body>
+
+</html>
