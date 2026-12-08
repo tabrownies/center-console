@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Same Page — Console</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: radial-gradient(circle at top, #182038 0%, #0b0f1c 70%);
+        color: #f8fafc;
+        font-family: system-ui, -apple-system, sans-serif;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px 28px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .brand {
+        font-size: 1.3rem;
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        color: #facc15;
+      }
+      #round-badge {
+        font-size: 1rem;
+        font-weight: 700;
+        color: #cbd5e1;
+      }
+      #timer-badge {
+        font-size: 1.25rem;
+        font-weight: 800;
+        padding: 4px 14px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        min-width: 78px;
+        text-align: center;
+      }
+      #timer-badge.hidden {
+        visibility: hidden;
+      }
+      main {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 20px 28px 28px;
+        gap: 18px;
+        text-align: center;
+      }
+      .screen {
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        width: 100%;
+        max-width: 1000px;
+      }
+      .screen.active {
+        display: flex;
+      }
+      h1 {
+        font-size: 2.6rem;
+        font-weight: 900;
+      }
+      h2 {
+        font-size: 1.75rem;
+        font-weight: 800;
+      }
+      .subtitle {
+        color: #94a3b8;
+        font-size: 1.05rem;
+      }
+      #qr-img {
+        width: 196px;
+        height: 196px;
+        background: #ffffff;
+        padding: 10px;
+        border-radius: 14px;
+      }
+      .pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: center;
+      }
+      .pill {
+        padding: 8px 16px;
+        border-radius: 999px;
+        background: #171e31;
+        border: 2px solid #334155;
+        font-weight: 700;
+        font-size: 0.95rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .pill.done {
+        background: rgba(34, 197, 94, 0.16);
+      }
+      .clue-banner {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+      }
+      .clue-author {
+        font-size: 1rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #94a3b8;
+      }
+      .clue-text {
+        font-size: 2.5rem;
+        font-weight: 900;
+        color: #fef08a;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(250, 204, 21, 0.35);
+        padding: 10px 28px;
+        border-radius: 14px;
+      }
+      #wheel-canvas {
+        width: min(740px, 86vw);
+        max-height: 48vh;
+        object-fit: contain;
+        display: block;
+      }
+      .results-grid {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+      }
+      .results-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: center;
+      }
+      .result-card {
+        padding: 8px 14px;
+        border-radius: 12px;
+        background: #171e31;
+        border: 2px solid #334155;
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 1rem;
+      }
+      .result-card.miss {
+        opacity: 0.55;
+      }
+      .result-card.author-card {
+        background: rgba(250, 204, 21, 0.14);
+        border-color: #facc15;
+        padding: 10px 20px;
+        font-size: 1.1rem;
+      }
+      .pts-badge {
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-weight: 900;
+        font-size: 0.95rem;
+        color: #0f172a;
+      }
+      .pts-4 {
+        background: #facc15;
+      }
+      .pts-3 {
+        background: #38bdf8;
+      }
+      .pts-2 {
+        background: #fb923c;
+      }
+      .pts-0 {
+        background: #475569;
+        color: #e2e8f0;
+      }
+      .pts-avg {
+        background: #facc15;
+      }
+      .result-total {
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: #94a3b8;
+      }
+      .leaderboard {
+        width: min(760px, 92vw);
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+      .leaderboard.two-col {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .leader-row {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 18px;
+        border-radius: 12px;
+        background: #171e31;
+        border: 2px solid #334155;
+        font-size: 1.1rem;
+        font-weight: 800;
+        text-align: left;
+      }
+      .leader-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .leader-score {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .leader-row.first {
+        border-color: #facc15;
+        background: rgba(250, 204, 21, 0.14);
+      }
+      .rules-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+        width: 100%;
+        max-width: 880px;
+      }
+      .rule-card {
+        background: #171e31;
+        border: 2px solid #334155;
+        border-radius: 14px;
+        padding: 20px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        text-align: left;
+      }
+      .rule-num {
+        font-size: 0.85rem;
+        font-weight: 900;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #facc15;
+      }
+      .rule-title {
+        font-size: 1.25rem;
+        font-weight: 800;
+      }
+      .rule-body {
+        font-size: 0.98rem;
+        line-height: 1.45;
+        color: #cbd5e1;
+      }
+      .actions {
+        display: flex;
+        gap: 12px;
+        margin-top: 6px;
+      }
+      button {
+        padding: 12px 28px;
+        font-size: 1.05rem;
+        font-weight: 800;
+        border: none;
+        border-radius: 10px;
+        background: #facc15;
+        color: #0f172a;
+        cursor: pointer;
+      }
+      button.secondary {
+        background: #334155;
+        color: #f8fafc;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">SAME PAGE</div>
+      <div id="round-badge">Lobby</div>
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <div id="timer-badge" class="hidden">00</div>
+      </div>
+    </header>
+
+    <main>
+      <!-- LOBBY -->
+      <section id="screen-lobby" class="screen active">
+        <h1>Same Page</h1>
+        <p class="subtitle">
+          Scan to join on your phone (3–12 players) · 3 Rounds
+        </p>
+        <img id="qr-img" src="/qr.svg" alt="Scan to join" />
+        <div id="lobby-players" class="pill-row"></div>
+        <div class="actions">
+          <button id="start-button" type="button" disabled>Start Game</button>
+        </div>
+      </section>
+
+      <!-- HOW TO PLAY INTRO -->
+      <section id="screen-intro" class="screen">
+        <h1>How to Play</h1>
+        <div class="rules-grid">
+          <div class="rule-card">
+            <div class="rule-num">Step 1</div>
+            <div class="rule-title">Write a Clue</div>
+            <p class="rule-body">
+              Check your phone for a spectrum and secret target. Give a clue (up
+              to 5 words) that hits that exact spot.
+            </p>
+          </div>
+          <div class="rule-card">
+            <div class="rule-num">Step 2</div>
+            <div class="rule-title">Guess the Spot</div>
+            <p class="rule-body">
+              See each player's clue on the TV and spin your dial to guess where
+              it lands. Closer = more points (<strong>+4 / +3 / +2</strong>).
+            </p>
+          </div>
+          <div class="rule-card">
+            <div class="rule-num">Step 3</div>
+            <div class="rule-title">Get on the Same Page</div>
+            <p class="rule-body">
+              The clue-giver earns the <strong>average</strong> of everyone's
+              points on their clue. Highest score after <strong>3 rounds</strong>
+              wins!
+            </p>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="intro-skip-button" type="button">Start Round 1</button>
+        </div>
+      </section>
+
+      <!-- WRITE CLUES -->
+      <section id="screen-write" class="screen">
+        <h2 id="write-heading">Round 1 — Write Your Clues!</h2>
+        <p class="subtitle">
+          Check your phone for your secret spectrum & spot on the wheel (max 5
+          words)
+        </p>
+        <div id="write-status" class="pill-row"></div>
+        <div class="actions">
+          <button id="skip-write-button" type="button" class="secondary">
+            Move On
+          </button>
+        </div>
+      </section>
+
+      <!-- GUESS & REVEAL (shares the big spectrum wheel) -->
+      <section id="screen-wheel" class="screen">
+        <div class="clue-banner">
+          <div id="clue-author" class="clue-author"></div>
+          <div id="clue-text" class="clue-text"></div>
+        </div>
+        <canvas id="wheel-canvas" width="900" height="470"></canvas>
+        <div id="guess-status" class="pill-row"></div>
+        <div id="reveal-results" class="results-grid"></div>
+        <div class="actions">
+          <button id="wheel-action-button" type="button">Reveal Now</button>
+        </div>
+      </section>
+
+      <!-- LEADERBOARD / FINAL -->
+      <section id="screen-scores" class="screen">
+        <h1 id="scores-title">Standings</h1>
+        <p id="scores-subtitle" class="subtitle"></p>
+        <div id="leaderboard" class="leaderboard"></div>
+        <div class="actions">
+          <button id="scores-next-button" type="button">Next Round</button>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>

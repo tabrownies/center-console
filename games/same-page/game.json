@@ -1,0 +1,10 @@
+{
+  "name": "Same Page",
+  "minimumPlayers": 3,
+  "maximumPlayers": 12,
+  "launcher": {
+    "icon": "🎯",
+    "accent": "#facc15",
+    "tagline": "Give clever clues and get the room on the same wavelength."
+  }
+}
