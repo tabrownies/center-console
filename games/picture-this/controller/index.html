@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <title>Picture This! — Controller</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        -webkit-touch-callout: none;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100dvh;
+        overflow: hidden;
+        background: #0d0b17;
+        color: #f8fafc;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      #app {
+        width: 100%;
+        height: 100%;
+        max-width: 520px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        padding: 10px 12px max(14px, env(safe-area-inset-bottom));
+        gap: 10px;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 800;
+        font-size: 0.9rem;
+        flex-shrink: 0;
+      }
+      .brand {
+        color: #f472b6;
+        letter-spacing: 0.04em;
+      }
+      #timer-pill {
+        display: none;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1.5px solid #4c4373;
+        color: #f8fafc;
+        font-size: 0.85rem;
+        font-weight: 900;
+        font-variant-numeric: tabular-nums;
+      }
+      #timer-pill.urgent {
+        background: rgba(239, 68, 68, 0.25);
+        border-color: #ef4444;
+        color: #fca5a5;
+      }
+      .view {
+        display: none;
+        flex: 1;
+        min-height: 0;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        text-align: center;
+      }
+      .view.active {
+        display: flex;
+      }
+      #view-draw.active,
+      #view-guess.active {
+        justify-content: flex-start;
+      }
+      h2 {
+        font-size: 1.3rem;
+        font-weight: 800;
+      }
+      .muted {
+        color: #94a3b8;
+        font-size: 0.95rem;
+      }
+      .card {
+        width: 100%;
+        background: #1b1730;
+        border: 1.5px solid #3f3861;
+        border-radius: 14px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      input[type="text"],
+      textarea {
+        width: 100%;
+        padding: 13px 14px;
+        border-radius: 10px;
+        border: 2px solid #3f3861;
+        background: #0d0b17;
+        color: #f8fafc;
+        font-size: 1.05rem;
+        font-weight: 600;
+        font-family: inherit;
+        outline: none;
+        resize: none;
+      }
+      input[type="text"]:focus,
+      textarea:focus {
+        border-color: #f472b6;
+      }
+      button {
+        width: 100%;
+        padding: 13px 18px;
+        border-radius: 10px;
+        border: none;
+        background: #f472b6;
+        color: #0f172a;
+        font-size: 1.02rem;
+        font-weight: 800;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      button.secondary {
+        background: #2e284d;
+        color: #f8fafc;
+        border: 1.5px solid #524782;
+      }
+      button:disabled {
+        opacity: 0.4;
+      }
+      .pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: center;
+      }
+      .pill {
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: #1b1730;
+        border: 2px solid #3f3861;
+        font-weight: 700;
+        font-size: 0.9rem;
+      }
+
+      /* Drawing view (portrait-first) */
+      .prompt-banner {
+        width: 100%;
+        padding: 9px 12px;
+        border-radius: 10px;
+        background: #1b1730;
+        border: 1.5px solid #f472b6;
+        font-weight: 800;
+        font-size: 1.02rem;
+        color: #fef08a;
+        flex-shrink: 0;
+      }
+      .canvas-wrap {
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #draw-canvas {
+        max-width: 100%;
+        max-height: 100%;
+        aspect-ratio: 500 / 560;
+        background: #ffffff;
+        border-radius: 12px;
+        border: 3px solid #4c4373;
+        touch-action: none;
+        display: block;
+      }
+      #guess-image {
+        flex: 1;
+        min-height: 0;
+        max-width: 100%;
+        max-height: 100%;
+        aspect-ratio: 500 / 560;
+        background: #ffffff;
+        border-radius: 12px;
+        border: 3px solid #4c4373;
+        object-fit: contain;
+      }
+      .toolbar {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+      .swatch-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px;
+      }
+      .swatch {
+        width: 30px;
+        height: 30px;
+        padding: 0;
+        border-radius: 50%;
+        border: 2.5px solid rgba(255, 255, 255, 0.25);
+        flex-shrink: 0;
+      }
+      .swatch.active {
+        border-color: #ffffff;
+        transform: scale(1.14);
+        box-shadow: 0 0 0 2px #f472b6;
+      }
+      .tool-row {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr) 1.35fr;
+        gap: 6px;
+      }
+      .tool-btn {
+        padding: 9px 6px;
+        font-size: 0.82rem;
+        border-radius: 9px;
+        background: #1b1730;
+        color: #f8fafc;
+        border: 1.5px solid #3f3861;
+      }
+      .tool-btn.active {
+        border-color: #f472b6;
+        background: #352554;
+      }
+      .done-btn {
+        padding: 9px 10px;
+        font-size: 0.9rem;
+        border-radius: 9px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header>
+        <span class="brand">PICTURE THIS!</span>
+        <span id="timer-pill">60s</span>
+        <span id="player-badge"></span>
+      </header>
+
+      <!-- WAITING / LOBBY / SHOWCASE -->
+      <section id="view-wait" class="view active">
+        <h2 id="wait-title">Waiting for host...</h2>
+        <p id="wait-subtitle" class="muted"></p>
+        <div id="lobby-players" class="pill-row"></div>
+      </section>
+
+      <!-- WRITE PROMPT -->
+      <section id="view-prompt" class="view">
+        <h2>Write a Prompt</h2>
+        <p class="muted">Something funny for the next player to draw</p>
+        <form id="prompt-form" class="card">
+          <textarea
+            id="prompt-input"
+            rows="3"
+            maxlength="90"
+            placeholder="e.g. A penguin driving a monster truck"
+          ></textarea>
+          <button id="random-prompt-button" type="button" class="secondary">
+            Need an Idea? Use a Random Prompt
+          </button>
+          <button id="prompt-submit" type="submit" disabled>
+            Submit Prompt
+          </button>
+        </form>
+      </section>
+
+      <!-- DRAW (PORTRAIT) -->
+      <section id="view-draw" class="view">
+        <div id="draw-prompt-banner" class="prompt-banner"></div>
+        <div class="canvas-wrap">
+          <canvas id="draw-canvas" width="500" height="560"></canvas>
+        </div>
+        <div class="toolbar">
+          <div id="color-swatches" class="swatch-row"></div>
+          <div class="tool-row">
+            <button id="size-button" type="button" class="tool-btn">
+              Size: M
+            </button>
+            <button id="eraser-button" type="button" class="tool-btn">
+              Eraser
+            </button>
+            <button id="undo-button" type="button" class="tool-btn">Undo</button>
+            <button id="clear-button" type="button" class="tool-btn">
+              Clear
+            </button>
+            <button id="draw-done-button" type="button" class="done-btn">
+              Done!
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- GUESS (PORTRAIT) -->
+      <section id="view-guess" class="view">
+        <img id="guess-image" alt="Drawing to guess" />
+        <form id="guess-form" class="card" style="padding: 12px; gap: 8px">
+          <input
+            id="guess-input"
+            type="text"
+            maxlength="90"
+            placeholder="What is this drawing?"
+            autocomplete="off"
+          />
+          <button id="guess-submit" type="submit" disabled>Submit Guess</button>
+        </form>
+      </section>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
