@@ -1,0 +1,60 @@
+{
+  "name": "@centerconsole/sdk",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./console": {
+      "types": "./dist/console.d.ts",
+      "import": "./dist/console.js"
+    },
+    "./console/audio": {
+      "types": "./dist/console/audio.d.ts",
+      "import": "./dist/console/audio.js"
+    },
+    "./tools/html": {
+      "types": "./dist/tools/html.d.ts",
+      "import": "./dist/tools/html.js"
+    },
+    "./controller": {
+      "types": "./dist/controller.d.ts",
+      "import": "./dist/controller.js"
+    },
+    "./controller/wake_lock": {
+      "types": "./dist/controller/wake_lock.d.ts",
+      "import": "./dist/controller/wake_lock.js"
+    },
+    "./controller/touch": {
+      "types": "./dist/controller/touch.d.ts",
+      "import": "./dist/controller/touch.js"
+    },
+    "./controller/components/joystick": {
+      "types": "./dist/controller/components/joystick.d.ts",
+      "import": "./dist/controller/components/joystick.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "npm run build && tsx server.ts"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/qrcode": "^1.5.5",
+    "@types/ws": "^8.5.14",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

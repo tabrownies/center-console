@@ -1,0 +1,28 @@
+# Dependencies & build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Environment & logs
+.env
+.env.*
+!.env.example
+*.log
+
+# OS & editor junk
+.DS_Store
+._*
+Thumbs.db
+*.swp
+*.swo
+
+# Unrelated local files kept in place
+games/spot-the-beus/assets/images/20262382A1322.pdf
+games/spot-the-beus/assets/images/refwcontactstosendtshirtsfliersto.zip
