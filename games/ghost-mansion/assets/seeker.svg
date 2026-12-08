@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Clean flat top-down seeker facing right (+X) -->
+  <!-- Flashlight -->
+  <rect x="38" y="39" width="15" height="8" rx="3" fill="#475569" stroke="#0f172a" stroke-width="3" />
+  <rect x="51" y="38" width="5" height="10" rx="1.5" fill="#fde047" stroke="#0f172a" stroke-width="2.5" />
+  <!-- Coat / shoulders -->
+  <ellipse cx="26" cy="32" rx="13" ry="20" fill="#334155" stroke="#0f172a" stroke-width="3.5" />
+  <!-- Cap brim pointing right -->
+  <path d="M34 22 C46 25 46 39 34 42 Z" fill="#16a34a" stroke="#0f172a" stroke-width="3" stroke-linejoin="round" />
+  <!-- Cap crown -->
+  <circle cx="28" cy="32" r="12" fill="#22c55e" stroke="#0f172a" stroke-width="3.5" />
+</svg>
