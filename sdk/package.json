@@ -47,10 +47,12 @@
     "start": "npm run build && tsx server.ts"
   },
   "dependencies": {
+    "express": "^5.3.0",
     "qrcode": "^1.5.4",
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/node": "^22.0.0",
     "@types/qrcode": "^1.5.5",
     "@types/ws": "^8.5.14",
