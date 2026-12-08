@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Match Tap — Console</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- ================= LOBBY ================= -->
+    <section id="lobby-screen" class="screen">
+      <div class="lobby-header">
+        <div class="title-wrap">
+          <h1>Match Tap</h1>
+        </div>
+        <button type="button" class="btn-secondary music-toggle-btn">🎵 Music: On</button>
+      </div>
+
+      <div class="lobby-grid">
+        <!-- Left: Join + Players -->
+        <div class="card-panel">
+          <div class="panel-title">
+            <span>Players</span>
+            <span id="player-count-label">0 joined</span>
+          </div>
+          <div class="qr-row">
+            <img id="qr-img" alt="Join QR code" />
+            <div class="qr-copy">
+              <h2>Scan to join on your phone</h2>
+              <p>
+                Images preload automatically in the lobby so card swaps are instant.
+                Up to 12 players!
+              </p>
+            </div>
+          </div>
+          <div id="player-list">
+            <span class="empty-hint">Waiting for players to scan and enter their name…</span>
+          </div>
+        </div>
+
+        <!-- Right: Modes + Settings + Start -->
+        <div class="card-panel">
+          <div class="panel-title"><span>Game Mode</span></div>
+
+          <div class="mode-grid">
+            <button type="button" class="mode-card" data-mode="solo">
+              <span class="mode-icon">⚡</span>
+              <span class="mode-name">Solo Speed</span>
+              <span class="mode-desc">Put 1 player in the hot seat. Beat the clock &amp; see split times!</span>
+            </button>
+            <button type="button" class="mode-card active" data-mode="race">
+              <span class="mode-icon">🏁</span>
+              <span class="mode-name">Card Race</span>
+              <span class="mode-desc">Empty your deck first! Plays until the Top 3 finish.</span>
+            </button>
+            <button type="button" class="mode-card" data-mode="blitz">
+              <span class="mode-icon">⏱️</span>
+              <span class="mode-name">Timed Blitz</span>
+              <span class="mode-desc">Most cards before time runs out + live progress graph!</span>
+            </button>
+          </div>
+
+          <div id="mode-config" class="config-block"></div>
+
+          <div id="lobby-highscores" class="lobby-highscores" style="display: none;">
+            <div class="panel-title"><span>🏆 Session Best Times</span></div>
+            <div id="lobby-hs-list" class="hs-list"></div>
+          </div>
+
+          <div class="start-bar">
+            <div id="start-status" class="start-status">Join on at least 1 phone to play</div>
+            <button id="start-button" type="button" class="btn-primary" disabled>
+              Start Game
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= COUNTDOWN ================= -->
+    <div id="countdown-overlay" class="hidden">
+      <div id="countdown-subtitle">Get ready!</div>
+      <div id="countdown-number">3</div>
+    </div>
+
+    <!-- ================= PLAYING ================= -->
+    <section id="play-screen" class="screen hidden">
+      <div id="found-banner">
+        <span id="found-player">Player</span>
+        <span>found</span>
+        <span class="found-img-box"><img id="found-img" alt="Matched" /></span>
+      </div>
+
+      <div class="play-topbar">
+        <div class="hud-left">
+          <div id="hud-mode" class="mode-pill">🏁 Card Race</div>
+          <div id="timer-display">0:00.0</div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;">
+          <button type="button" class="btn-secondary music-toggle-btn">🎵 Music: On</button>
+          <button id="abort-button" type="button" class="btn-secondary">Back to Lobby</button>
+        </div>
+      </div>
+
+      <div class="play-body">
+        <div class="tv-card-stage">
+          <div id="tv-card"></div>
+        </div>
+
+        <aside class="standings-rail">
+          <div class="panel-title">
+            <span id="standings-title">Standings</span>
+            <span id="standings-sub"></span>
+          </div>
+          <div id="live-standings"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================= END SCREEN ================= -->
+    <section id="end-screen" class="screen hidden">
+      <div class="end-container">
+        <div class="end-header">
+          <div>
+            <h2 id="end-title">Round Complete!</h2>
+            <div id="end-subtitle" class="end-subtitle"></div>
+          </div>
+          <div class="end-actions">
+            <button id="play-again-button" type="button" class="btn-primary">Play Again</button>
+            <button id="end-lobby-button" type="button" class="btn-secondary">Lobby</button>
+          </div>
+        </div>
+        <div id="end-content"></div>
+      </div>
+    </section>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>

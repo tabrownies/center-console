@@ -1,0 +1,10 @@
+{
+  "name": "Match Tap",
+  "minimumPlayers": 1,
+  "maximumPlayers": 12,
+  "launcher": {
+    "icon": "🔍",
+    "accent": "#38bdf8",
+    "tagline": "Find the one matching picture before anyone else!"
+  }
+}
