@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <title>Water Balloon Brawl — Controller</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100dvh;
+        overflow: hidden;
+        touch-action: none;
+        background: #082038;
+        color: #f8fafc;
+        font-family: system-ui, -apple-system, sans-serif;
+      }
+      .screen {
+        position: fixed;
+        inset: 0;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: max(8px, env(safe-area-inset-top)) 10px
+          max(10px, env(safe-area-inset-bottom));
+        gap: 8px;
+        text-align: center;
+      }
+      .screen.active {
+        display: flex;
+      }
+      .pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: center;
+      }
+      .pill {
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: #0f294a;
+        border: 2px solid #38bdf8;
+        font-weight: 700;
+        font-size: 0.9rem;
+      }
+
+      /* ---------------- Active Game Pad (Portrait, Maximized Map) ---------------- */
+      #screen-pad {
+        justify-content: space-between;
+        padding: max(6px, env(safe-area-inset-top)) 4px
+          max(12px, env(safe-area-inset-bottom));
+        gap: 6px;
+      }
+      #screen-pad.soaked {
+        background: #1e293b;
+      }
+      #screen-pad.exposed {
+        background: #450a0a;
+      }
+      #screen-pad.exposed #minimap-wrap {
+        border-color: #ef4444;
+      }
+      #pad-top {
+        width: 100%;
+        padding: 0 8px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        font-weight: 900;
+        font-size: 0.95rem;
+        flex-shrink: 0;
+      }
+      #balloon-pips {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .balloon-pip {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #38bdf8;
+        border: 2px solid #ffffff;
+      }
+      .balloon-pip.mega {
+        background: #f97316;
+        border-color: #fde047;
+      }
+      .balloon-pip.empty {
+        background: rgba(255, 255, 255, 0.14);
+        border-color: rgba(255, 255, 255, 0.25);
+      }
+      #status-banner {
+        padding: 0 8px;
+        font-family: "Arial Black", Impact, system-ui, sans-serif;
+        font-style: italic;
+        font-size: 0.88rem;
+        color: #fde047;
+        min-height: 1.2em;
+        flex-shrink: 0;
+      }
+
+      /* Viewport-fitted pool deck minimap (uses live container size in portrait & landscape!) */
+      #minimap-stage {
+        width: 100%;
+        flex: 1 1 0;
+        min-width: 0;
+        min-height: 0;
+        container-type: size;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+      #minimap-wrap {
+        width: min(100cqw, calc(100cqh * 28 / 17));
+        height: min(100cqh, calc(100cqw * 17 / 28));
+        max-width: 100%;
+        max-height: 100%;
+        border-radius: 10px;
+        overflow: hidden;
+        border: 2.5px solid #f97316;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+        background: #0f294a;
+      }
+      #minimap {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      /* Main play area wrapper: vertical stack in portrait, 3-column in landscape */
+      #play-layout {
+        width: 100%;
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      /* Bottom controls: Left = Move stick, Right = Pose above Drag-to-Aim Toss pad */
+      #pad-controls {
+        width: 100%;
+        padding: 4px 14px 2px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 14px;
+        flex-shrink: 0;
+      }
+      .control-column {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+      }
+      .control-label {
+        font-size: 0.7rem;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: rgba(248, 250, 252, 0.72);
+      }
+      .stick-base {
+        width: 122px;
+        height: 122px;
+        border-radius: 50%;
+        background: rgba(15, 23, 42, 0.7);
+        border: 2.5px solid rgba(186, 230, 253, 0.48);
+        position: relative;
+        touch-action: none;
+        box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.35);
+      }
+      .stick-knob {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: #fde047;
+        border: 3px solid #0f172a;
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
+        pointer-events: none;
+      }
+
+      /* Compact Pose pill button stacked right above the Toss pad */
+      #pose-button {
+        width: 124px;
+        height: 40px;
+        border-radius: 999px;
+        border: 2.5px solid #93c5fd;
+        background: rgba(15, 41, 74, 0.92);
+        color: #f8fafc;
+        font-size: 0.88rem;
+        font-weight: 900;
+        letter-spacing: 0.03em;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        touch-action: none;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+      }
+      #pose-button.posing {
+        background: #0ea5e9;
+        border-color: #fde047;
+        color: #082038;
+      }
+      #pose-button.pressed {
+        transform: scale(0.95);
+      }
+
+      /* Right: Drag-to-Aim Water Balloon Toss Pad */
+      #toss-pad {
+        width: 122px;
+        height: 122px;
+        border-radius: 50%;
+        background: radial-gradient(
+          circle at 50% 35%,
+          rgba(56, 189, 248, 0.36),
+          rgba(12, 74, 110, 0.78)
+        );
+        border: 2.5px solid rgba(125, 211, 252, 0.65);
+        position: relative;
+        touch-action: none;
+        box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.35);
+      }
+      #toss-pad.on-fire {
+        background: radial-gradient(
+          circle at 50% 35%,
+          rgba(249, 115, 22, 0.45),
+          rgba(154, 52, 18, 0.8)
+        );
+        border-color: #fde047;
+      }
+      #toss-pad.aiming {
+        border-color: #fde047;
+        box-shadow:
+          0 0 0 3px rgba(253, 224, 71, 0.35),
+          inset 0 4px 12px rgba(0, 0, 0, 0.35);
+      }
+      #toss-knob {
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        background: linear-gradient(180deg, #38bdf8, #0284c7);
+        border: 3px solid #0f172a;
+        color: #ffffff;
+        font-size: 1.45rem;
+        font-weight: 900;
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+        pointer-events: none;
+      }
+      #toss-pad.on-fire #toss-knob {
+        background: linear-gradient(180deg, #fde047, #f97316);
+        color: #0f172a;
+      }
+      #toss-pad.aiming #toss-knob {
+        background: #f59e0b;
+        color: #0f172a;
+      }
+      #toss-pad.cancelling {
+        border-color: rgba(148, 163, 184, 0.8);
+        box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.45);
+      }
+      #toss-pad.cancelling #toss-knob {
+        background: #475569;
+        color: #e2e8f0;
+      }
+
+      /* Landscape viewport layout (phones AND iPads!): Move left, full-viewport map center, Pose + Toss right */
+      @media (orientation: landscape) {
+        #screen-pad {
+          padding: max(6px, env(safe-area-inset-top))
+            max(10px, env(safe-area-inset-right))
+            max(8px, env(safe-area-inset-bottom))
+            max(10px, env(safe-area-inset-left));
+          gap: 4px;
+        }
+        #status-banner {
+          font-size: 0.84rem;
+          min-height: 1.1em;
+        }
+        #play-layout {
+          display: grid;
+          grid-template-columns: auto minmax(0, 1fr) auto;
+          grid-template-rows: minmax(0, 1fr);
+          align-items: center;
+          gap: 12px;
+          overflow: hidden;
+        }
+        #pad-controls {
+          display: contents;
+        }
+        #left-controls {
+          grid-column: 1;
+          grid-row: 1;
+        }
+        #minimap-stage {
+          grid-column: 2;
+          grid-row: 1;
+          height: 100%;
+        }
+        #right-controls {
+          grid-column: 3;
+          grid-row: 1;
+        }
+        .stick-base,
+        #toss-pad {
+          width: clamp(92px, 28dvh, 132px);
+          height: clamp(92px, 28dvh, 132px);
+        }
+        #pose-button {
+          width: clamp(96px, 28dvh, 132px);
+          height: clamp(34px, 9dvh, 44px);
+          font-size: 0.84rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <section id="screen-wait" class="screen active">
+      <h2 id="wait-title">Water Balloon Brawl</h2>
+      <p id="wait-subtitle" style="color: #bae6fd; font-size: 0.95rem">
+        Connecting...
+      </p>
+      <div id="lobby-players" class="pill-row"></div>
+    </section>
+
+    <section id="screen-pad" class="screen">
+      <div id="pad-top">
+        <div id="player-name">Player</div>
+        <div id="balloon-pips"></div>
+      </div>
+
+      <div id="status-banner">FIND "YOU" BELOW · BLEND INTO THE CROWD!</div>
+
+      <div id="play-layout">
+        <div id="minimap-stage">
+          <div id="minimap-wrap">
+            <canvas id="minimap" width="1120" height="680"></canvas>
+          </div>
+        </div>
+
+        <div id="pad-controls">
+          <div id="left-controls" class="control-column">
+            <div id="move-stick" class="stick-base">
+              <div id="move-knob" class="stick-knob"></div>
+            </div>
+            <div class="control-label">Move</div>
+          </div>
+
+          <div id="right-controls" class="control-column">
+            <div id="pose-button" role="button">🥤 POSE</div>
+            <div
+              id="toss-pad"
+              role="button"
+              aria-label="Tap or drag to aim and toss water balloon"
+            >
+              <div id="toss-knob">💧</div>
+            </div>
+            <div class="control-label">Tap / Drag Toss</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

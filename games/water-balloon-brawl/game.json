@@ -1,0 +1,10 @@
+{
+  "name": "Water Balloon Brawl",
+  "minimumPlayers": 2,
+  "maximumPlayers": 8,
+  "launcher": {
+    "icon": "🎈",
+    "accent": "#fb923c",
+    "tagline": "Blend into the poolside crowd and soak your rivals in 90s arcade chaos."
+  }
+}
