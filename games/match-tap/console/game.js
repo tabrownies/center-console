@@ -2,6 +2,7 @@ import { createConsoleClient } from "/sdk/console.js";
 import { escapeHtml } from "/sdk/tools/html.js";
 import { SpotGameEngine, selectDeckTier } from "./deck.js";
 import { getDefaultIcons } from "./default_icons.js";
+import { createPackWizard } from "./pack_wizard.js";
 import { renderCard } from "./card.js";
 import { createSpotAudio } from "./sound.js";
 
@@ -213,7 +214,10 @@ function recordHighScore(key, entry) {
   sessionHighScores.set(key, list.slice(0, 5));
 }
 
-// ---------------- Image Catalog Loading ----------------
+// ---------------- Image Catalog & Pack Wizard ----------------
+
+/** @type {ReturnType<typeof createPackWizard> | null} */
+let packWizard = null;
 
 function rebuildCatalogForOrder(shouldBroadcast = true) {
   const needed = selectedOrder * selectedOrder + selectedOrder + 1;
@@ -228,6 +232,8 @@ function rebuildCatalogForOrder(shouldBroadcast = true) {
   catalogImages = [...selectedCustomImages, ...defaultIcons];
   imageById = new Map(catalogImages.map((image) => [image.id, image]));
 
+  packWizard?.updateLobbyPackStatus(needed);
+
   // Preload on console TV immediately too
   for (const image of catalogImages) {
     const element = new Image();
@@ -239,11 +245,18 @@ function rebuildCatalogForOrder(shouldBroadcast = true) {
   }
 }
 
-function loadImageCatalog() {
-  realImagesList = [];
+async function loadImageCatalog() {
+  packWizard = createPackWizard({
+    onSelectionChange: ({ customImages }) => {
+      realImagesList = customImages;
+      rebuildCatalogForOrder(true);
+      updateLobbyUI();
+    },
+  });
+
   selectedOrder = 7;
-  rebuildCatalogForOrder(true);
-  updateLobbyUI();
+  rebuildCatalogForOrder(false);
+  await packWizard.loadPacks();
 }
 
 /** @returns {CatalogMessage} */

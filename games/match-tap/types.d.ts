@@ -13,6 +13,19 @@ export interface CatalogImage extends CatalogImageReference {
   isPlaceholder: boolean;
 }
 
+export interface AssetPackImage {
+  id: string;
+  fileName: string;
+  name: string;
+  src: string;
+}
+
+export interface AssetPack {
+  id: string;
+  name: string;
+  imageCount: number;
+  images: AssetPackImage[];
+}
 
 export interface DeckTier {
   order: number;

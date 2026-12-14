@@ -15,6 +15,9 @@ import {
   selectDeckTier,
 } from "./console/deck.js";
 
+const TINY_PNG_DATA_URL =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
+
 const gameDirectory = path.resolve(import.meta.dirname);
 const gamesRoot = path.resolve(gameDirectory, "..");
 
@@ -316,10 +319,11 @@ test("Built-in default icons provide 57 unique SVG symbols for full 8-per-card p
   assert.equal(getDefaultIcons(31).length, 31);
 });
 
-test("Match Tap host serves console, controller, and stylesheets", async () => {
+test("Match Tap host serves console, controller, and custom image pack upload API", async () => {
   const host = await startTestHost(gamesRoot);
   const consoleClient = await createMockConsole({ port: host.port });
   const player = await createMockController({ playerId: "p_test", port: host.port });
+  let createdPackId = null;
 
   try {
     const sel = await fetch(`http://127.0.0.1:${host.port}/api/launcher/select`, {
@@ -338,6 +342,49 @@ test("Match Tap host serves console, controller, and stylesheets", async () => {
 
     const controllerRes = await fetch(host.controllerUrl);
     assert.equal(controllerRes.status, 200);
+
+    // Create a custom pack, upload an image, verify it serves over /assets/packs/, then delete it
+    const createRes = await fetch(`http://127.0.0.1:${host.port}/api/assets/packs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Integration Test Pack" }),
+    });
+    assert.equal(createRes.status, 201);
+    const { pack: createdPack } = await createRes.json();
+    createdPackId = createdPack.id;
+    assert.equal(createdPack.name, "Integration Test Pack");
+    assert.equal(createdPack.imageCount, 0);
+
+    const uploadRes = await fetch(
+      `http://127.0.0.1:${host.port}/api/assets/packs/${encodeURIComponent(createdPackId)}/images`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          images: [{ name: "sample-photo.png", dataUrl: TINY_PNG_DATA_URL }],
+        }),
+      }
+    );
+    assert.equal(uploadRes.status, 200);
+    const { pack: updatedPack } = await uploadRes.json();
+    assert.equal(updatedPack.imageCount, 1);
+
+    const uploadedImage = updatedPack.images[0];
+    const imgRes = await fetch(`http://127.0.0.1:${host.port}${uploadedImage.src}`);
+    assert.equal(imgRes.status, 200);
+    assert.ok((imgRes.headers.get("content-type") ?? "").startsWith("image/"));
+
+    const listRes = await fetch(`http://127.0.0.1:${host.port}/api/assets/packs`);
+    assert.equal(listRes.status, 200);
+    const { packs } = await listRes.json();
+    assert.ok(packs.some((entry) => entry.id === createdPackId && entry.imageCount === 1));
+
+    const deleteImageRes = await fetch(
+      `http://127.0.0.1:${host.port}/api/assets/packs/${encodeURIComponent(createdPackId)}/images/${encodeURIComponent(uploadedImage.fileName)}`,
+      { method: "DELETE" }
+    );
+    assert.equal(deleteImageRes.status, 200);
+    assert.equal((await deleteImageRes.json()).pack.imageCount, 0);
 
     // Verify SDK player names & WebSocket message flow with two distinct players sharing the same display name
     const playerTwo = await createMockController({ playerId: "p_test_2", port: host.port });
@@ -359,6 +406,12 @@ test("Match Tap host serves console, controller, and stylesheets", async () => {
       await playerTwo.close();
     }
   } finally {
+    if (createdPackId) {
+      await fetch(
+        `http://127.0.0.1:${host.port}/api/assets/packs/${encodeURIComponent(createdPackId)}`,
+        { method: "DELETE" }
+      );
+    }
     await player.close();
     await consoleClient.close();
     await host.stop();
