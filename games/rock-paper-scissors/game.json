@@ -1,0 +1,9 @@
+{
+  "name": "Rock Paper Scissors",
+  "minimumPlayers": 2,
+  "maximumPlayers": 128,
+  "launcher": {
+    "accent": "#2563eb",
+    "tagline": "Survival vs. CPU or up to 128-player bracket showdown."
+  }
+}

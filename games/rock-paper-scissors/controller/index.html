@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Rock Paper Scissors — Controller</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+
+<body>
+  <!-- ================= LOBBY / STATUS VIEW ================= -->
+  <section id="status-view" class="view">
+    <div id="status-card" class="poster-card status-card">
+      <div id="status-badge" class="status-badge">ROCK PAPER SCISSORS</div>
+      <h1 id="status-headline" class="status-headline">Joining Arena...</h1>
+      <p id="status-subtitle" class="status-subtitle">
+        Syncing with the TV console...
+      </p>
+      <div id="status-battle-slot" class="battle-slot hidden"></div>
+      <button id="change-name-button" type="button" class="secondary-button hidden">
+        Change Name
+      </button>
+    </div>
+  </section>
+
+  <!-- ================= PICK THROW VIEW ================= -->
+  <section id="pick-view" class="view hidden">
+    <header class="pick-header">
+      <div>
+        <div id="pick-round-label" class="pick-round-label">ROUND 1</div>
+        <div id="pick-opponent-label" class="pick-opponent-label">vs The Computer</div>
+      </div>
+      <div id="pick-timer" class="pick-timer">10s</div>
+    </header>
+
+    <div id="cpu-locked-banner" class="cpu-locked-banner hidden">
+      CPU LOCKED IN — PICK YOUR THROW!
+    </div>
+
+    <div id="throw-buttons-grid" class="throw-buttons-grid"></div>
+  </section>
+
+  <!-- ================= ANTI-PEEK LOCKED VIEW ================= -->
+  <section id="locked-view" class="view hidden">
+    <div class="poster-card locked-card">
+      <div class="locked-stamp">LOCKED IN</div>
+      <h2 class="locked-headline">Choice Hidden!</h2>
+      <p id="locked-subtitle" class="status-subtitle">
+        Keep your screen secret — waiting for the reveal beat...
+      </p>
+    </div>
+  </section>
+
+  <!-- ================= REVEAL BEAT VIEW ================= -->
+  <section id="beat-view" class="view hidden">
+    <div id="phone-beat-word" class="phone-beat-word">ROCK</div>
+  </section>
+
+  <!-- ================= RESULT VIEW ================= -->
+  <section id="result-view" class="view hidden">
+    <div id="result-card" class="poster-card result-card">
+      <div id="result-headline" class="result-headline">CRUSHED!</div>
+      <div id="result-battle-slot" class="battle-slot"></div>
+      <p id="result-summary" class="status-subtitle"></p>
+    </div>
+  </section>
+
+  <script type="module" src="./app.js"></script>
+</body>
+
+</html>
