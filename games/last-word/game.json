@@ -1,0 +1,9 @@
+{
+  "name": "Last Word",
+  "minimumPlayers": 2,
+  "maximumPlayers": 12,
+  "launcher": {
+    "accent": "#e63946",
+    "tagline": "Shout answers to hold the bar — first to 15 seconds wins, unless someone calls your word!"
+  }
+}

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Last Word — Center Console</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- LOBBY SCREEN -->
+    <section id="lobby-screen" class="screen active">
+      <header class="lobby-header">
+        <div class="brand-lockup">
+          <span class="brand-badge">Center Console</span>
+          <h1 class="brand-title">Last Word</h1>
+        </div>
+        <div class="header-actions">
+          <button id="mute-button" class="toy-button ghost" type="button">
+            Sound: On
+          </button>
+          <button id="launcher-button" class="toy-button ghost" type="button">
+            Back to Launcher
+          </button>
+        </div>
+      </header>
+
+      <div class="lobby-grid">
+        <aside class="toy-card qr-panel">
+          <div class="qr-heading">Scan to Join</div>
+          <div class="qr-frame">
+            <img id="qr-image" alt="Join QR code" />
+          </div>
+          <div id="join-url-label" class="qr-url">Loading join link...</div>
+        </aside>
+
+        <main class="toy-card lobby-main">
+          <div class="rules-strip">
+            <div class="rule-pill">
+              <strong>1. Hold the Last Word</strong>
+              <span>Type an answer for the category. Whoever guessed last rises +1 pt/sec while everyone else drains.</span>
+            </div>
+            <div class="rule-pill">
+              <strong>2. Call Suspicious Words</strong>
+              <span>Tap Call on any answer to freeze the bars and put it to a room vote. Ties go to the word holder.</span>
+            </div>
+            <div class="rule-pill">
+              <strong>3. 5-Second Lockout</strong>
+              <span>If it counts, they get 5 locked seconds. If rejected, scores reset and the previous holder gets 5s!</span>
+            </div>
+          </div>
+
+          <div class="roster-section">
+            <div class="roster-header">
+              <h2>Players Joined</h2>
+              <span id="player-count-badge" class="round-pill">0 / 12</span>
+            </div>
+            <div id="lobby-players" class="roster-grid">
+              <div class="empty-roster">Waiting for at least 2 players to join...</div>
+            </div>
+          </div>
+
+          <footer class="lobby-footer">
+            <div class="goal-selector">
+              <span class="goal-label">Win Goal:</span>
+              <button class="toy-button goal-option selected" data-goal="15" type="button">
+                15 pts
+              </button>
+              <button class="toy-button goal-option" data-goal="20" type="button">
+                20 pts
+              </button>
+              <button class="toy-button goal-option" data-goal="25" type="button">
+                25 pts
+              </button>
+            </div>
+            <button id="start-button" class="toy-button primary start-button" type="button" disabled>
+              Start Round
+            </button>
+          </footer>
+        </main>
+      </div>
+    </section>
+
+    <!-- PLAY SCREEN -->
+    <section id="play-screen" class="screen">
+      <header class="play-topbar">
+        <span id="round-pill" class="round-pill">Round 1</span>
+        <div class="category-banner">
+          <span class="category-kicker">Name something in this category</span>
+          <div id="category-text" class="category-text">—</div>
+        </div>
+        <div class="header-actions">
+          <button id="skip-category-button" class="toy-button ghost" type="button">
+            New Category
+          </button>
+          <button id="play-lobby-button" class="toy-button ghost" type="button">
+            Lobby
+          </button>
+        </div>
+      </header>
+
+      <div id="answer-spotlight" class="toy-card answer-spotlight">
+        <div class="answer-main">
+          <span class="answer-label">Latest Answer</span>
+          <div id="latest-word-text" class="answer-word waiting">
+            Waiting for the first answer...
+          </div>
+        </div>
+        <div class="holder-status">
+          <span id="lockout-badge" class="lockout-badge">LOCKED · 5.0s</span>
+          <span id="holder-pill" class="holder-pill" style="display: none">
+            <span id="holder-dot" class="player-dot"></span>
+            <span id="holder-name">—</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="toy-card graph-card">
+        <div class="graph-arena">
+          <div class="finish-line">
+            <span id="finish-tag" class="finish-tag">Goal: 15 pts</span>
+          </div>
+          <div class="grid-lines" aria-hidden="true">
+            <div class="grid-line"></div>
+            <div class="grid-line"></div>
+            <div class="grid-line"></div>
+            <div class="grid-line"></div>
+          </div>
+          <div id="bars-row" class="bars-row"></div>
+        </div>
+
+        <div class="history-strip">
+          <span class="history-label">Used:</span>
+          <div id="history-chips" class="history-chips"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHALLENGE VOTE OVERLAY -->
+    <div id="challenge-overlay" class="challenge-overlay" role="dialog" aria-modal="true">
+      <div class="challenge-modal">
+        <span class="challenge-kicker">Judge's Booth · Vote Now</span>
+        <div class="challenge-question-box">
+          <div class="challenge-question-label">Category</div>
+          <div id="challenge-question-text" class="challenge-question-text">—</div>
+        </div>
+        <div id="challenge-word-display" class="challenge-word-display">—</div>
+        <div id="challenge-meta" class="challenge-meta">—</div>
+        <div class="challenge-vote-row">
+          <span id="challenge-votes-pill" class="challenge-stat-pill">Votes: 0 / 0</span>
+          <span id="challenge-timer-pill" class="challenge-stat-pill">15s left</span>
+        </div>
+        <div class="challenge-tie-note">
+          Everyone else votes on their phone · Ties go to the word holder
+        </div>
+      </div>
+    </div>
+
+    <!-- VERDICT TOAST -->
+    <div id="verdict-toast" class="verdict-toast"></div>
+
+    <!-- ROUND OVER SCREEN -->
+    <section id="end-screen" class="screen">
+      <div class="end-wrapper">
+        <div class="toy-card winner-card">
+          <div class="winner-kicker">Last Word Champion</div>
+          <div id="winner-name" class="winner-name">—</div>
+          <div id="winner-subtitle" class="winner-subtitle">—</div>
+        </div>
+
+        <div id="standings-card" class="toy-card standings-card"></div>
+
+        <div class="end-actions">
+          <button id="next-round-button" class="toy-button primary start-button" type="button">
+            Next Round (New Category)
+          </button>
+          <button id="end-lobby-button" class="toy-button secondary" type="button">
+            Back to Lobby
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>

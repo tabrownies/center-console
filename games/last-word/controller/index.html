@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <title>Last Word — Controller</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="controller-shell">
+      <header class="top-header">
+        <div class="identity-pill">
+          <span id="player-dot" class="identity-dot"></span>
+          <span id="player-name" class="identity-name">Player</span>
+        </div>
+        <div id="score-pill" class="score-pill">0.0 / 15</div>
+      </header>
+
+      <!-- LOBBY VIEW -->
+      <section id="lobby-view" class="view active">
+        <div class="card center-card">
+          <span class="title-badge">Last Word</span>
+          <h1 id="lobby-headline">You're In!</h1>
+          <p id="lobby-subtitle">Waiting for the host to start the round on the TV.</p>
+          <button id="rename-button" class="rename-button" type="button">
+            Change Name
+          </button>
+        </div>
+      </section>
+
+      <!-- PLAY VIEW -->
+      <section id="play-view" class="view">
+        <div class="card category-card">
+          <span class="kicker">Category</span>
+          <div id="play-category" class="category-value">—</div>
+        </div>
+
+        <div id="latest-bar" class="latest-bar">
+          <div class="latest-word-group">
+            <span class="kicker">Latest Answer</span>
+            <div id="latest-word" class="latest-word-value">No answers yet</div>
+          </div>
+          <span id="latest-holder" class="latest-holder-tag"></span>
+        </div>
+
+        <form id="word-form" class="card input-card" autocomplete="off">
+          <input
+            id="word-input"
+            class="word-input"
+            type="text"
+            maxlength="48"
+            enterkeyhint="send"
+            autocapitalize="words"
+            autocomplete="off"
+            autocorrect="off"
+            spellcheck="true"
+            placeholder="Type an answer..."
+          />
+          <div id="feedback-line" class="feedback-line"></div>
+          <button id="submit-button" class="action-button submit-button" type="submit">
+            Submit Word
+          </button>
+        </form>
+
+        <button id="call-button" class="action-button call-button" type="button" disabled>
+          Call Word
+        </button>
+      </section>
+
+      <!-- VOTING VIEW -->
+      <section id="voting-view" class="view">
+        <div class="card category-card">
+          <span class="kicker">Category</span>
+          <div id="vote-category" class="category-value">—</div>
+        </div>
+
+        <div class="card vote-card">
+          <span class="title-badge">Word Called!</span>
+          <div id="vote-word" class="vote-word-box">—</div>
+          <div id="vote-meta" class="vote-meta">—</div>
+
+          <div id="vote-buttons" class="vote-buttons">
+            <button id="vote-yes-button" class="action-button vote-yes" type="button">
+              Counts!
+            </button>
+            <button id="vote-no-button" class="action-button vote-no" type="button">
+              No Way!
+            </button>
+          </div>
+
+          <div id="vote-status-box" class="vote-status-box" style="display: none"></div>
+        </div>
+      </section>
+
+      <!-- ROUND OVER VIEW -->
+      <section id="end-view" class="view">
+        <div class="card center-card">
+          <span class="title-badge">Round Over</span>
+          <h1 id="end-headline">—</h1>
+          <p id="end-subtitle">Watch the TV for the next category!</p>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="./controller.js"></script>
+  </body>
+</html>

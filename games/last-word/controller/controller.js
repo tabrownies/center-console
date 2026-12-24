@@ -1,0 +1,330 @@
+import { createControllerClient } from "/sdk/controller.js";
+import { preventMobileZoom } from "/sdk/controller/touch.js";
+
+/**
+ * @typedef {import("../types.js").ConsoleToControllerMessage} ConsoleToControllerMessage
+ * @typedef {import("../types.js").ControllerToConsoleMessage} ControllerToConsoleMessage
+ * @typedef {Extract<ConsoleToControllerMessage, { type: "state" }>} ControllerStateMessage
+ */
+
+/**
+ * @param {string} id
+ * @returns {HTMLElement}
+ */
+function requireElement(id) {
+  const element = document.getElementById(id);
+  if (!element) {
+    throw new Error(`Missing required element #${id}`);
+  }
+  return element;
+}
+
+/**
+ * Normalize text for instant client-side duplicate detection (trim, collapse spaces, lowercase).
+ * @param {string} rawWord
+ * @returns {string}
+ */
+function normalizeWord(rawWord) {
+  return String(rawWord ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+preventMobileZoom([], { doubleClick: true });
+
+/** @type {import("/sdk/controller.js").ControllerClient<ControllerToConsoleMessage, ConsoleToControllerMessage>} */
+const controllerClient = createControllerClient();
+
+// Header DOM
+const playerDot = requireElement("player-dot");
+const playerNameElement = requireElement("player-name");
+const scorePill = requireElement("score-pill");
+
+// Views
+const lobbyView = requireElement("lobby-view");
+const playView = requireElement("play-view");
+const votingView = requireElement("voting-view");
+const endView = requireElement("end-view");
+
+// Lobby DOM
+const lobbyHeadline = requireElement("lobby-headline");
+const lobbySubtitle = requireElement("lobby-subtitle");
+const renameButton = /** @type {HTMLButtonElement} */ (requireElement("rename-button"));
+
+// Play DOM
+const playCategory = requireElement("play-category");
+const latestBar = requireElement("latest-bar");
+const latestWordElement = requireElement("latest-word");
+const latestHolderElement = requireElement("latest-holder");
+const wordForm = /** @type {HTMLFormElement} */ (requireElement("word-form"));
+const wordInput = /** @type {HTMLInputElement} */ (requireElement("word-input"));
+const feedbackLine = requireElement("feedback-line");
+const submitButton = /** @type {HTMLButtonElement} */ (requireElement("submit-button"));
+const callButton = /** @type {HTMLButtonElement} */ (requireElement("call-button"));
+
+// Voting DOM
+const voteCategory = requireElement("vote-category");
+const voteWord = requireElement("vote-word");
+const voteMeta = requireElement("vote-meta");
+const voteButtons = requireElement("vote-buttons");
+const voteYesButton = /** @type {HTMLButtonElement} */ (requireElement("vote-yes-button"));
+const voteNoButton = /** @type {HTMLButtonElement} */ (requireElement("vote-no-button"));
+const voteStatusBox = requireElement("vote-status-box");
+
+// End DOM
+const endHeadline = requireElement("end-headline");
+const endSubtitle = requireElement("end-subtitle");
+
+/** @type {ControllerStateMessage | null} */
+let latestState = null;
+let lastKnownRoundNumber = 0;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let feedbackClearTimer = null;
+
+/**
+ * @param {string} message
+ * @param {{ shake?: boolean; info?: boolean }} [options]
+ */
+function showFeedback(message, options = {}) {
+  if (feedbackClearTimer) {
+    clearTimeout(feedbackClearTimer);
+  }
+  feedbackLine.textContent = message;
+  feedbackLine.classList.toggle("info", Boolean(options.info));
+
+  if (options.shake) {
+    wordForm.classList.remove("shake");
+    void wordForm.offsetWidth;
+    wordForm.classList.add("shake");
+    controllerClient.vibrate([35, 35, 35]);
+  }
+
+  feedbackClearTimer = setTimeout(() => {
+    feedbackLine.textContent = "";
+    feedbackLine.classList.remove("info");
+  }, 2400);
+}
+
+/**
+ * @param {"lobby" | "room_full" | "playing" | "voting" | "round_over"} phase
+ */
+function showView(phase) {
+  lobbyView.classList.toggle("active", phase === "lobby" || phase === "room_full");
+  playView.classList.toggle("active", phase === "playing");
+  votingView.classList.toggle("active", phase === "voting");
+  endView.classList.toggle("active", phase === "round_over");
+}
+
+/**
+ * @param {ControllerStateMessage} state
+ */
+function renderState(state) {
+  const isNewRound =
+    state.phase === "playing" && state.roundNumber !== lastKnownRoundNumber;
+  if (isNewRound) {
+    lastKnownRoundNumber = state.roundNumber;
+    wordInput.value = "";
+    feedbackLine.textContent = "";
+  }
+
+  latestState = state;
+  playerDot.style.background = state.playerColor;
+  playerNameElement.textContent = state.playerName;
+  scorePill.textContent = `${state.score.toFixed(1)} / ${state.winScore}`;
+
+  showView(state.phase);
+
+  if (state.phase === "room_full") {
+    lobbyHeadline.textContent = `Room Full (${state.playerCount} / ${state.maximumPlayers})`;
+    lobbySubtitle.textContent = `Last Word supports up to ${state.maximumPlayers} players. You'll automatically join if a spot opens!`;
+    return;
+  }
+
+  if (state.phase === "lobby") {
+    lobbyHeadline.textContent = "You're In!";
+    lobbySubtitle.textContent =
+      state.playerCount < 2
+        ? "Waiting for at least 1 more player to join..."
+        : `${state.playerCount} / ${state.maximumPlayers} players ready · First to ${state.winScore} pts wins!`;
+    return;
+  }
+
+  if (state.phase === "playing") {
+    playCategory.textContent = state.category;
+
+    const currentWord = state.currentWord;
+    const isLockedOut = state.lockoutRemainingSeconds > 0;
+    latestBar.classList.toggle("holding", state.isCurrentHolder && !isLockedOut);
+    latestBar.classList.toggle("locked", isLockedOut);
+
+    if (currentWord) {
+      latestWordElement.textContent = currentWord.text;
+      if (isLockedOut) {
+        latestHolderElement.textContent = `${state.lockoutHolderName ?? currentWord.playerName} · Locked ${Math.ceil(state.lockoutRemainingSeconds)}s`;
+      } else {
+        latestHolderElement.textContent = state.isCurrentHolder
+          ? "You (+1/s)"
+          : `${currentWord.playerName} (+1/s)`;
+      }
+    } else {
+      latestWordElement.textContent = "No answers yet — be first!";
+      latestHolderElement.textContent = "";
+    }
+
+    // Input ALWAYS stays editable during lockout & holding so players can pre-type!
+    wordInput.disabled = false;
+    if (isLockedOut) {
+      wordInput.placeholder = "Pre-type your next word...";
+      submitButton.disabled = true;
+      submitButton.textContent = `Locked · ${Math.ceil(state.lockoutRemainingSeconds)}s`;
+    } else if (state.isCurrentHolder) {
+      wordInput.placeholder = "You hold the bar! Pre-type a backup...";
+      submitButton.disabled = true;
+      submitButton.textContent = "You Hold the Last Word!";
+    } else {
+      wordInput.placeholder = "Type an answer...";
+      submitButton.disabled = false;
+      submitButton.textContent = "Submit Word";
+    }
+
+    // Labeled Call button bound to exact currentWord.id
+    const canCallCurrentWord =
+      currentWord !== null &&
+      !state.isCurrentHolder &&
+      !currentWord.verified &&
+      !isLockedOut;
+
+    callButton.disabled = !canCallCurrentWord;
+    if (!currentWord) {
+      callButton.textContent = "Call Word";
+    } else if (state.isCurrentHolder) {
+      callButton.textContent = `Your Word: "${currentWord.text}"`;
+    } else if (currentWord.verified) {
+      callButton.textContent = `"${currentWord.text}" Already Verified`;
+    } else {
+      callButton.textContent = `Call "${currentWord.text}"`;
+    }
+    return;
+  }
+
+  if (state.phase === "voting" && state.challenge) {
+    const challenge = state.challenge;
+    voteCategory.textContent = state.category;
+    voteWord.textContent = `"${challenge.wordText}"`;
+    voteMeta.textContent = `By ${challenge.wordPlayerName} · Called by ${challenge.challengerName} · ${Math.ceil(challenge.remainingSeconds)}s`;
+
+    if (!challenge.canVote) {
+      voteButtons.style.display = "none";
+      voteStatusBox.style.display = "block";
+      voteStatusBox.textContent = `The room is judging your word... (${challenge.votesCastCount}/${challenge.eligibleVoterCount} votes in)`;
+    } else if (challenge.hasVoted) {
+      voteButtons.style.display = "none";
+      voteStatusBox.style.display = "block";
+      const label = challenge.myVote ? "Counts!" : "No Way!";
+      voteStatusBox.textContent = `You voted "${label}" · Waiting for others (${challenge.votesCastCount}/${challenge.eligibleVoterCount})`;
+    } else {
+      voteButtons.style.display = "grid";
+      voteStatusBox.style.display = "none";
+      voteYesButton.disabled = false;
+      voteNoButton.disabled = false;
+    }
+    return;
+  }
+
+  if (state.phase === "round_over") {
+    const didWin = state.winnerId === state.playerId;
+    endHeadline.textContent = didWin
+      ? "You Won the Round!"
+      : `${state.winnerName ?? "Someone"} Won!`;
+    endSubtitle.textContent = didWin
+      ? `You held the Last Word to ${state.winScore} points!`
+      : `You finished with ${state.score.toFixed(1)} pts · Next round starts soon.`;
+  }
+}
+
+wordForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!latestState || latestState.phase !== "playing") {
+    return;
+  }
+
+  if (latestState.lockoutRemainingSeconds > 0) {
+    showFeedback(
+      `Locked for ${Math.ceil(latestState.lockoutRemainingSeconds)}s — keep typing and submit when unlocked!`,
+      { info: true }
+    );
+    return;
+  }
+
+  if (latestState.isCurrentHolder) {
+    showFeedback("You already hold the Last Word!", { info: true });
+    return;
+  }
+
+  const rawWord = wordInput.value;
+  const normalized = normalizeWord(rawWord);
+  if (!normalized) {
+    showFeedback("Type a word first!", { shake: true });
+    return;
+  }
+
+  // Reject duplicates immediately on the controller (case-insensitive)
+  if (latestState.usedNormalizedWords.includes(normalized)) {
+    showFeedback(`"${rawWord.trim()}" was already used!`, { shake: true });
+    return;
+  }
+
+  if (latestState.rejectedNormalizedWords.includes(normalized)) {
+    showFeedback(`"${rawWord.trim()}" was already voted out!`, { shake: true });
+    return;
+  }
+
+  controllerClient.send({
+    type: "submit_word",
+    word: rawWord.trim(),
+  });
+  controllerClient.vibrate(20);
+  wordInput.value = "";
+  feedbackLine.textContent = "";
+});
+
+callButton.addEventListener("click", () => {
+  if (!latestState || latestState.phase !== "playing" || !latestState.currentWord) {
+    return;
+  }
+  if (latestState.isCurrentHolder || latestState.lockoutRemainingSeconds > 0) {
+    return;
+  }
+  controllerClient.vibrate([30, 40, 30]);
+  controllerClient.send({
+    type: "call_word",
+    wordId: latestState.currentWord.id,
+  });
+});
+
+voteYesButton.addEventListener("click", () => {
+  voteYesButton.disabled = true;
+  voteNoButton.disabled = true;
+  controllerClient.vibrate(25);
+  controllerClient.send({ type: "cast_vote", counts: true });
+});
+
+voteNoButton.addEventListener("click", () => {
+  voteYesButton.disabled = true;
+  voteNoButton.disabled = true;
+  controllerClient.vibrate(25);
+  controllerClient.send({ type: "cast_vote", counts: false });
+});
+
+renameButton.addEventListener("click", () => {
+  controllerClient.promptName();
+});
+
+controllerClient.onMessage((message) => {
+  if (message.type === "state") {
+    renderState(message);
+  } else if (message.type === "word_rejected") {
+    showFeedback(message.message, { shake: true });
+  }
+});
