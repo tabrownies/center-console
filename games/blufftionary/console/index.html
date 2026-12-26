@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Blufftionary — Center Console</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- LOBBY SCREEN -->
+    <section id="lobby-screen" class="screen active">
+      <header class="lobby-header">
+        <div class="logo-lockup">
+          <h1 class="logo-title">Blufftionary</h1>
+          <span class="logo-tag">Center Console</span>
+        </div>
+        <div class="header-controls">
+          <button id="mute-button" class="comic-button ghost" type="button">
+            Sound: On
+          </button>
+          <button id="launcher-button" class="comic-button ghost" type="button">
+            Back to Launcher
+          </button>
+        </div>
+      </header>
+
+      <div class="lobby-grid">
+        <aside class="comic-card qr-card">
+          <div class="qr-title">Scan to Join</div>
+          <div class="qr-frame">
+            <img id="qr-image" alt="Join QR code" />
+          </div>
+          <div id="join-url-label" class="qr-url">Loading join link...</div>
+        </aside>
+
+        <main class="comic-card lobby-panel">
+          <div class="how-strip">
+            <div class="how-box">
+              <strong>1. Bluff a Definition</strong>
+              <span>An obscure real word hits the screen. Invent a convincing fake definition on your phone — no timer!</span>
+            </div>
+            <div class="how-box">
+              <strong>2. Read &amp; Lock It In</strong>
+              <span>Every definition is read one by one mixed with the real one. Pick the truth and hit LOCK IT IN.</span>
+            </div>
+            <div class="how-box">
+              <strong>3. Score Big</strong>
+              <span>+1 point for every friend fooled by your bluff. +2 points if you guess the real definition!</span>
+            </div>
+          </div>
+
+          <div class="roster-block">
+            <div class="roster-header">
+              <h2>Players Joined</h2>
+              <div class="roster-header-meta">
+                <span id="played-words-pill" class="played-pill">0 / 400 played</span>
+                <button id="reset-words-button" class="comic-button reset-words-button" type="button" disabled>
+                  Reset Words
+                </button>
+                <span id="player-count-pill" class="count-pill">0 / 10</span>
+              </div>
+            </div>
+            <div id="lobby-players" class="roster-grid">
+              <div class="empty-roster">Waiting for at least 2 players to join...</div>
+            </div>
+          </div>
+
+          <footer class="mode-footer">
+            <div class="mode-controls">
+              <div class="mode-row">
+                <span class="mode-label">Mode:</span>
+                <button class="comic-button pill-choice mode-choice selected" data-mode="target_score" type="button">
+                  First to Points
+                </button>
+                <button class="comic-button pill-choice mode-choice" data-mode="fixed_rounds" type="button">
+                  Most After Rounds
+                </button>
+              </div>
+              <div id="target-options-row" class="mode-row">
+                <span class="mode-label">Goal:</span>
+                <button class="comic-button pill-choice target-choice" data-target="10" type="button">10 pts</button>
+                <button class="comic-button pill-choice target-choice selected" data-target="15" type="button">15 pts</button>
+                <button class="comic-button pill-choice target-choice" data-target="20" type="button">20 pts</button>
+                <button class="comic-button pill-choice target-choice" data-target="40" type="button">40 pts</button>
+                <button class="comic-button pill-choice target-choice" data-target="50" type="button">50 pts</button>
+              </div>
+              <div id="rounds-options-row" class="mode-row" style="display: none">
+                <span class="mode-label">Rounds:</span>
+                <button class="comic-button pill-choice rounds-choice" data-rounds="3" type="button">3 Rounds</button>
+                <button class="comic-button pill-choice rounds-choice" data-rounds="4" type="button">4 Rounds</button>
+                <button class="comic-button pill-choice rounds-choice selected" data-rounds="5" type="button">5 Rounds</button>
+              </div>
+            </div>
+
+            <button id="start-button" class="comic-button primary start-game-button" type="button" disabled>
+              Start Game
+            </button>
+          </footer>
+        </main>
+      </div>
+    </section>
+
+    <!-- PLAY SCREEN -->
+    <section id="play-screen" class="screen">
+      <!-- Persistent Top Player Scoreboard -->
+      <header class="top-scoreboard-shell">
+        <div id="scoreboard-strip" class="scoreboard-strip"></div>
+        <div class="top-utility">
+          <span id="round-meta-pill" class="meta-pill">Round 1</span>
+          <button id="play-lobby-button" class="comic-button ghost" type="button">
+            Lobby
+          </button>
+        </div>
+      </header>
+
+      <!-- Compact Word Bar (Reading / Voting / Reveal) -->
+      <div id="mini-word-bar" class="mini-word-bar">
+        <div class="mini-word-chip">
+          <span class="mini-word-label">Word</span>
+          <span id="mini-word-value" class="mini-word-value">—</span>
+        </div>
+      </div>
+
+      <main class="stage-container">
+        <!-- WRITING STAGE -->
+        <div id="writing-stage" class="stage-view">
+          <div class="comic-card word-hero-card">
+            <span class="hero-kicker">Define This Word on Your Phone</span>
+            <div id="hero-word" class="hero-word">—</div>
+            <div class="hero-prompt">
+              Write a believable fake definition — no timer, take your time!
+            </div>
+          </div>
+          <div id="writing-progress-pill" class="progress-pill">
+            0 / 0 definitions submitted
+          </div>
+        </div>
+
+        <!-- READING STAGE (ONE BY ONE) -->
+        <div id="reading-stage" class="stage-view">
+          <div id="reading-card" class="comic-card reading-card">
+            <span id="reading-index-badge" class="reading-index-badge">
+              Definition 1 of 1
+            </span>
+            <div id="reading-definition-text" class="reading-definition-text">—</div>
+            <div class="reading-timer-track">
+              <div id="reading-timer-fill" class="reading-timer-fill"></div>
+            </div>
+            <div class="reading-controls">
+              <button id="reading-pause-button" class="comic-button accent" type="button">
+                Pause
+              </button>
+              <button id="reading-next-button" class="comic-button primary" type="button">
+                Next Definition
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- VOTING STAGE (ALL DEFINITIONS) -->
+        <div id="voting-stage" class="stage-view">
+          <div class="voting-header-row">
+            <h2 class="voting-headline">Pick the Real Definition &amp; Lock It In!</h2>
+            <span id="voting-progress-pill" class="progress-pill">0 / 0 locked in</span>
+          </div>
+          <div id="voting-grid" class="voting-grid"></div>
+        </div>
+
+        <!-- DRAMATIC REVEAL STAGE -->
+        <div id="reveal-stage" class="stage-view">
+          <div id="reveal-card" class="comic-card reveal-card">
+            <span id="reveal-kicker" class="reveal-kicker">Who Picked This?</span>
+            <div id="reveal-definition-text" class="reveal-definition-text">—</div>
+            <div id="reveal-voters-row" class="reveal-voters-row"></div>
+            <div id="reveal-verdict-stamp" class="reveal-verdict-stamp"></div>
+            <button id="reveal-next-button" class="comic-button primary" type="button">
+              Continue
+            </button>
+          </div>
+        </div>
+
+        <!-- ROUND SUMMARY STAGE -->
+        <div id="summary-stage" class="stage-view">
+          <div class="comic-card summary-card">
+            <div class="summary-real-box">
+              <div id="summary-real-word" class="summary-real-word">—</div>
+              <div id="summary-real-def" class="summary-real-def">—</div>
+            </div>
+            <div id="summary-standings" class="standings-list"></div>
+            <button id="next-round-button" class="comic-button primary start-game-button" type="button">
+              Next Word
+            </button>
+          </div>
+        </div>
+      </main>
+    </section>
+
+    <!-- GAME OVER SCREEN -->
+    <section id="end-screen" class="screen">
+      <div class="stage-container" style="gap: 18px">
+        <div class="comic-card winner-banner">
+          <div id="winner-kicker" class="winner-kicker">Blufftionary Champion</div>
+          <div id="winner-headline" class="winner-headline">—</div>
+          <div id="winner-sub" class="winner-sub">—</div>
+        </div>
+
+        <div class="comic-card summary-card">
+          <div id="final-standings" class="standings-list"></div>
+          <div class="button-row">
+            <button id="play-again-button" class="comic-button primary start-game-button" type="button">
+              Play Again
+            </button>
+            <button id="end-lobby-button" class="comic-button accent" type="button">
+              Back to Lobby
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="./game.js"></script>
+  </body>
+</html>

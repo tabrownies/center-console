@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
+    <title>Blufftionary — Controller</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="controller-shell">
+      <header class="top-header">
+        <div class="identity-pill">
+          <span id="player-dot" class="identity-dot"></span>
+          <span id="player-name" class="identity-name">Player</span>
+        </div>
+        <div id="score-pill" class="score-pill">0 pts</div>
+      </header>
+
+      <!-- LOBBY / WAITING / ROOM FULL VIEW -->
+      <section id="lobby-view" class="view active">
+        <div class="card center-card">
+          <span class="title-badge">Blufftionary</span>
+          <h1 id="lobby-headline">You're In!</h1>
+          <p id="lobby-subtitle">Waiting for the host to start the game on the TV.</p>
+          <button id="rename-button" class="secondary-button" type="button">
+            Change Name
+          </button>
+        </div>
+      </section>
+
+      <!-- WRITING VIEW -->
+      <section id="writing-view" class="view">
+        <div class="word-banner">
+          <span class="word-kicker">Invent a Fake Definition For</span>
+          <div id="writing-word" class="word-value">—</div>
+        </div>
+
+        <form id="definition-form" class="card writing-form" autocomplete="off">
+          <textarea
+            id="definition-input"
+            class="definition-textarea"
+            maxlength="180"
+            placeholder="Write a convincing plain-English definition..."
+          ></textarea>
+          <div class="form-meta-row">
+            <span id="writing-error" class="error-text"></span>
+            <span id="char-count" class="char-count">0 / 180</span>
+          </div>
+          <button id="submit-definition-button" class="action-button" type="submit">
+            Submit Definition
+          </button>
+        </form>
+
+        <div id="writing-submitted-card" class="card center-card" style="display: none">
+          <span class="title-badge">Submitted!</span>
+          <h1>Nice Bluff!</h1>
+          <p id="writing-waiting-text">Waiting for everyone else to finish typing...</p>
+        </div>
+      </section>
+
+      <!-- READING / REVEALING / SUMMARY STATUS VIEW -->
+      <section id="watch-tv-view" class="view">
+        <div class="card center-card">
+          <span id="watch-badge" class="title-badge">Eyes on the TV</span>
+          <h1 id="watch-headline">—</h1>
+          <p id="watch-subtitle">—</p>
+        </div>
+      </section>
+
+      <!-- VOTING VIEW -->
+      <section id="voting-view" class="view">
+        <div class="word-banner">
+          <span class="word-kicker">Pick the Real Definition</span>
+          <div id="voting-word" class="word-value">—</div>
+        </div>
+
+        <div id="voting-active-panel" class="view active" style="gap: 10px">
+          <div class="voting-instruction">
+            Tap a definition below, then hit LOCK IT IN!
+          </div>
+          <div id="voting-options-list" class="options-list"></div>
+          <div class="sticky-lock-bar">
+            <button
+              id="lock-vote-button"
+              class="action-button lock-button"
+              type="button"
+              disabled
+            >
+              LOCK IT IN
+            </button>
+          </div>
+        </div>
+
+        <div id="voting-locked-card" class="card center-card" style="display: none">
+          <span class="title-badge">Locked In!</span>
+          <h1>Vote Submitted</h1>
+          <p id="voting-waiting-text">Waiting for everyone else to lock in...</p>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="./controller.js"></script>
+  </body>
+</html>
