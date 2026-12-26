@@ -34,7 +34,7 @@ export function drawZenGarden(context, state, options = {}) {
     time = 0,
     shake = 0,
   } = state;
-  const { mode = "tv", viewerMonkey = null } = options;
+  const { mode = "tv", viewerMonkey = null, showVisionCone = true } = options;
 
   const width = CONFIG.width;
   const height = CONFIG.height;
@@ -244,7 +244,7 @@ export function drawZenGarden(context, state, options = {}) {
   }
 
   // 7. PHONE ONLY: Raycasted Personal Ninja Vision Cone!
-  if (mode === "phone" && viewerMonkey && viewerMonkey.alive) {
+  if (mode === "phone" && showVisionCone && viewerMonkey && viewerMonkey.alive) {
     const rays = 32;
     const startAngle = viewerMonkey.aimAngle - CONFIG.visionHalfAngleRad;
     const endAngle = viewerMonkey.aimAngle + CONFIG.visionHalfAngleRad;
@@ -280,6 +280,47 @@ export function drawZenGarden(context, state, options = {}) {
     context.strokeStyle = "rgba(253, 224, 71, 0.5)";
     context.lineWidth = 2;
     context.stroke();
+
+    // Dotted aiming line straight down the center of the vision cone
+    const aimHit = castVisionRay(
+      viewerMonkey.x,
+      viewerMonkey.y,
+      viewerMonkey.aimAngle,
+      CONFIG.visionRange,
+      map
+    );
+    const startOffset = CONFIG.monkeyRadius + 6;
+    if (aimHit.distance > startOffset) {
+      const startX =
+        viewerMonkey.x + Math.cos(viewerMonkey.aimAngle) * startOffset;
+      const startY =
+        viewerMonkey.y + Math.sin(viewerMonkey.aimAngle) * startOffset;
+
+      context.lineCap = "round";
+      context.setLineDash([4, 9]);
+      context.strokeStyle = "rgba(15, 23, 42, 0.55)";
+      context.lineWidth = 4;
+      context.beginPath();
+      context.moveTo(startX, startY);
+      context.lineTo(aimHit.x, aimHit.y);
+      context.stroke();
+
+      context.strokeStyle = "rgba(254, 240, 138, 0.95)";
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.moveTo(startX, startY);
+      context.lineTo(aimHit.x, aimHit.y);
+      context.stroke();
+      context.setLineDash([]);
+
+      context.fillStyle = "#fef08a";
+      context.strokeStyle = "#0f172a";
+      context.lineWidth = 1.8;
+      context.beginPath();
+      context.arc(aimHit.x, aimHit.y, 4, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+    }
     context.restore();
   }
 

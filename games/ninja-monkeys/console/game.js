@@ -269,13 +269,88 @@ function startMatch() {
   startNextRound();
 }
 
+/**
+ * Pick well-spaced random walkable drop locations inside the arena so players
+ * start in unpredictable positions every round.
+ *
+ * @param {number} playerCount
+ * @param {ArenaMap} map
+ * @returns {Array<{ x: number; y: number }>}
+ */
+function pickRandomSpawnPositions(playerCount, map) {
+  const margin = CONFIG.monkeyRadius + 30;
+  const wallClearance = CONFIG.monkeyRadius + 14;
+  /** @type {Array<{ x: number; y: number }>} */
+  const chosenPositions = [];
+
+  /**
+   * @param {number} x
+   * @param {number} y
+   */
+  function isClearOfWalls(x, y) {
+    if (
+      x < margin ||
+      x > CONFIG.width - margin ||
+      y < margin ||
+      y > CONFIG.height - margin
+    ) {
+      return false;
+    }
+    for (const wall of map.walls) {
+      if (
+        x >= wall.x - wallClearance &&
+        x <= wall.x + wall.w + wallClearance &&
+        y >= wall.y - wallClearance &&
+        y <= wall.y + wall.h + wallClearance
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  for (let playerIndex = 0; playerIndex < playerCount; playerIndex++) {
+    let placed = null;
+    for (const minimumSpacing of [180, 130, 85, 45]) {
+      for (let attempt = 0; attempt < 80; attempt++) {
+        const candidateX = margin + Math.random() * (CONFIG.width - margin * 2);
+        const candidateY = margin + Math.random() * (CONFIG.height - margin * 2);
+        if (!isClearOfWalls(candidateX, candidateY)) continue;
+
+        const tooClose = chosenPositions.some(
+          (existing) =>
+            Math.hypot(candidateX - existing.x, candidateY - existing.y) <
+            minimumSpacing
+        );
+        if (!tooClose) {
+          placed = { x: Math.round(candidateX), y: Math.round(candidateY) };
+          break;
+        }
+      }
+      if (placed) break;
+    }
+
+    if (!placed) {
+      const fallback = map.spawns[playerIndex % map.spawns.length];
+      placed = { x: fallback.x, y: fallback.y };
+    }
+    chosenPositions.push(placed);
+  }
+
+  return chosenPositions;
+}
+
 function startNextRound() {
   roundNumber++;
   currentMap = MAPS[(roundNumber - 1) % MAPS.length];
   const center = { x: CONFIG.width / 2, y: CONFIG.height / 2 };
+  const spawnPositions = pickRandomSpawnPositions(
+    activePlayerIds.length,
+    currentMap
+  );
 
   monkeys = activePlayerIds.map((playerId, index) => {
-    const spawn = currentMap.spawns[index % currentMap.spawns.length];
+    const spawn = spawnPositions[index];
     const angleToCenter = Math.atan2(center.y - spawn.y, center.x - spawn.x);
     return {
       playerId,
@@ -308,7 +383,10 @@ function startNextRound() {
   lastCountdownNum = -1;
   roundInfoElement.textContent = `ROUND ${roundNumber} · ${currentMap.name.toUpperCase()}`;
   renderHudScores();
-  showBanner(String(CONFIG.countdownSeconds), "Watch the TV for ripples & footprints!");
+  showBanner(
+    `SCATTER · ${CONFIG.countdownSeconds}`,
+    "Move silently now! Vision & shurikens unlock at 0"
+  );
   broadcastControllers();
 }
 
@@ -607,7 +685,7 @@ consoleClient.onButtonDown((playerId, button) => {
 
 consoleClient.onMessage((playerId, payload) => {
   if (!payload || typeof payload !== "object") return;
-  if (phase !== "playing" && phase !== "countdown") return;
+  if (phase !== "playing") return;
   const monkey = monkeys.find((m) => m.playerId === playerId);
   if (!monkey || !monkey.alive) return;
 
@@ -624,9 +702,7 @@ consoleClient.onMessage((playerId, payload) => {
     if (typeof payload.angle === "number") {
       monkey.aimAngle = payload.angle;
     }
-    if (phase === "playing") {
-      throwShuriken(monkey);
-    }
+    throwShuriken(monkey);
   }
 });
 
@@ -680,13 +756,26 @@ function update(deltaSeconds) {
     const num = Math.ceil(countdownTimer);
     if (num > 0 && num !== lastCountdownNum) {
       lastCountdownNum = num;
-      showBanner(String(num), currentMap.name);
+      showBanner(
+        `SCATTER · ${num}`,
+        `${currentMap.name} · Move silently now! Vision & shurikens unlock at 0`
+      );
       audio.playCountdown(false);
     }
+    // 3-second blind scatter: everyone can walk around freely without leaving clues or throwing
     for (const monkey of monkeys) {
+      if (!monkey.alive) continue;
+      monkey.isAiming = false;
       const move = consoleClient.getStick(monkey.playerId, "left");
-      if (!monkey.isAiming && Math.hypot(move.x, move.y) > 0.18) {
-        monkey.aimAngle = Math.atan2(move.y, move.x);
+      const mag = Math.hypot(move.x, move.y);
+      if (mag > 0.14) {
+        const clamped = Math.min(1, mag);
+        const nx = move.x / mag;
+        const ny = move.y / mag;
+        monkey.x += nx * clamped * CONFIG.moveSpeed * deltaSeconds;
+        monkey.y += ny * clamped * CONFIG.moveSpeed * deltaSeconds;
+        resolveCircleVsWalls(monkey, CONFIG.monkeyRadius, currentMap);
+        monkey.aimAngle = Math.atan2(ny, nx);
       }
     }
     if (countdownTimer <= 0) {
@@ -694,6 +783,7 @@ function update(deltaSeconds) {
       hideBanner();
       audio.playCountdown(true);
       audio.startMusic();
+      broadcastControllers();
     }
     return;
   }
@@ -897,22 +987,24 @@ function broadcastControllers() {
           alive: true,
           exposed: viewerExposed,
         });
-        for (const other of monkeys) {
-          if (!other.alive || other.playerId === viewer.playerId) continue;
-          const otherExposed = isMonkeyExposed(other);
-          if (
-            otherExposed ||
-            isTargetInVisionCone(viewer, other.x, other.y, currentMap)
-          ) {
-            visibleMonkeys.push({
-              playerId: other.playerId,
-              x: Math.round(other.x),
-              y: Math.round(other.y),
-              aimAngle: Math.round(other.aimAngle * 100) / 100,
-              color: other.color,
-              alive: true,
-              exposed: otherExposed,
-            });
+        if (phase !== "countdown") {
+          for (const other of monkeys) {
+            if (!other.alive || other.playerId === viewer.playerId) continue;
+            const otherExposed = isMonkeyExposed(other);
+            if (
+              otherExposed ||
+              isTargetInVisionCone(viewer, other.x, other.y, currentMap)
+            ) {
+              visibleMonkeys.push({
+                playerId: other.playerId,
+                x: Math.round(other.x),
+                y: Math.round(other.y),
+                aimAngle: Math.round(other.aimAngle * 100) / 100,
+                color: other.color,
+                alive: true,
+                exposed: otherExposed,
+              });
+            }
           }
         }
       }
@@ -930,6 +1022,8 @@ function broadcastControllers() {
       wins: wins.get(playerId) ?? 0,
       winsNeeded: CONFIG.winsToWinMatch,
       mapId: currentMap.id,
+      countdownSecondsLeft:
+        phase === "countdown" ? Math.max(1, Math.ceil(countdownTimer)) : 0,
       stealthZone: zoneSnapshot,
       viewerMonkey: viewer && viewer.alive
         ? {

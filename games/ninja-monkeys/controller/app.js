@@ -151,6 +151,7 @@ function resetThrowPad() {
 
 throwPad.addEventListener("pointerdown", (event) => {
   if (throwPointerId !== null) return;
+  if (latestState?.phase === "countdown") return;
   throwPointerId = event.pointerId;
   throwAimAngle = null;
   didDragAim = false;
@@ -236,6 +237,12 @@ controller.onMessage((message) => {
 
     if (!message.alive) {
       statusBanner.textContent = "POP! Watch the TV clues for next round";
+    } else if (message.phase === "countdown") {
+      if (throwPointerId !== null) {
+        resetThrowPad();
+      }
+      const seconds = message.countdownSecondsLeft ?? 3;
+      statusBanner.textContent = `SCATTER (${seconds}s)! Move freely — no vision or shurikens yet`;
     } else if (message.exposed) {
       statusBanner.textContent = "EXPOSED! Get inside the Stealth Ring!";
     } else if (spottedRivals > 0) {
@@ -247,6 +254,8 @@ controller.onMessage((message) => {
     } else {
       statusBanner.textContent = "Tap Throw to fire · Drag Throw to sweep vision & aim!";
     }
+
+    throwPad.style.opacity = message.phase === "countdown" ? "0.38" : "";
 
     const total = message.maxShurikens ?? 3;
     const left = message.shurikensLeft ?? 0;
@@ -263,9 +272,14 @@ function renderVision(timestamp) {
   const state = latestState;
   if (state && screens.pad.classList.contains("active")) {
     const map = MAPS.find((m) => m.id === state.mapId) ?? MAPS[0];
+    const isScattering = state.phase === "countdown";
     // Show live local drag-aim angle on the phone vision cone immediately (0ms latency!)
     const viewerMonkey =
-      state.viewerMonkey && didDragAim && !isAimCancelled && throwAimAngle !== null
+      state.viewerMonkey &&
+      !isScattering &&
+      didDragAim &&
+      !isAimCancelled &&
+      throwAimAngle !== null
         ? { ...state.viewerMonkey, aimAngle: throwAimAngle }
         : state.viewerMonkey;
 
@@ -285,6 +299,7 @@ function renderVision(timestamp) {
       {
         mode: "phone",
         viewerMonkey,
+        showVisionCone: !isScattering,
       }
     );
   }

@@ -197,6 +197,7 @@ export interface ZenGardenRenderState {
 export interface ZenGardenRenderOptions {
   mode?: RenderMode;
   viewerMonkey?: ViewerMonkey | null;
+  showVisionCone?: boolean;
 }
 
 export interface LobbyPlayerSummary {
@@ -225,6 +226,7 @@ export interface NinjaStateMessage {
   wins: number;
   winsNeeded: number;
   mapId: string;
+  countdownSecondsLeft?: number;
   stealthZone: StealthZoneSnapshot | null;
   viewerMonkey: ViewerMonkey | null;
   visibleMonkeys: RenderedMonkey[];

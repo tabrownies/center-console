@@ -905,19 +905,7 @@ function update(deltaSeconds) {
 }
 
 function broadcastControllers() {
-  const miniCharacters = characters
-    .filter((c) => c.alive)
-    .map((c) => ({
-      id: c.id,
-      x: Math.round(c.x),
-      y: Math.round(c.y),
-      facing: Math.round(c.facing * 100) / 100,
-      walkPhase: Math.round(c.walkPhase * 10) / 10,
-      posing: c.posing,
-      throwAnim: c.throwAnim,
-      exposed: !c.isNpc && c.exposedTimer > 0,
-      alive: true,
-    }));
+  const aliveCharacters = characters.filter((c) => c.alive);
 
   const sharedBalloons = balloons.map((b) => ({
     ownerId: b.ownerId,
@@ -962,6 +950,21 @@ function broadcastControllers() {
   for (const playerId of activePlayerIds) {
     const character = findPlayerCharacter(playerId);
     const color = getPlayerColor(playerId);
+    // Only show flying balloons and throwing-arm swings on the thrower's own phone
+    const personalCharacters = aliveCharacters.map((c) => ({
+      id: c.id,
+      x: Math.round(c.x),
+      y: Math.round(c.y),
+      facing: Math.round(c.facing * 100) / 100,
+      walkPhase: Math.round(c.walkPhase * 10) / 10,
+      posing: c.posing,
+      throwAnim: c.id === playerId ? c.throwAnim : 0,
+      exposed: !c.isNpc && c.exposedTimer > 0,
+      alive: true,
+    }));
+    const personalBalloons = sharedBalloons.filter(
+      (balloon) => balloon.ownerId === playerId
+    );
     consoleClient.send(playerId, {
       type: "brawl_state",
       phase,
@@ -981,8 +984,8 @@ function broadcastControllers() {
       myCharacterId: playerId,
       safeRadius,
       umbrellaBlowProgress: Math.round(umbrellaBlowProgress * 100) / 100,
-      characters: miniCharacters,
-      balloons: sharedBalloons,
+      characters: personalCharacters,
+      balloons: personalBalloons,
       splashes: sharedSplashes,
       puddles: sharedPuddles,
       popups: sharedPopups,
@@ -1007,15 +1010,16 @@ function loop(timestamp) {
     facing: c.facing,
     walkPhase: c.walkPhase,
     posing: c.posing,
-    throwAnim: c.throwAnim,
+    throwAnim: 0,
     exposed: !c.isNpc && c.exposedTimer > 0,
     alive: c.alive,
   }));
 
+  // Do not show thrown balloons on the TV — only splashes, puddles (water spots), and fouls!
   drawPoolArena(context, {
     map: currentMap,
     characters: renderCharacters,
-    balloons,
+    balloons: [],
     puddles,
     splashes,
     popups,
