@@ -179,6 +179,17 @@ body {
   gap: 10px;
 }
 
+.writing-style-tip {
+  background: var(--card-tint);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  padding: 8px 11px;
+  font-size: 0.85rem;
+  font-weight: 850;
+  color: var(--blue-electric);
+  line-height: 1.3;
+}
+
 .definition-textarea {
   width: 100%;
   min-height: 112px;
