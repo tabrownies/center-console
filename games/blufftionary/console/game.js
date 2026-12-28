@@ -51,7 +51,9 @@ function requireElement(id) {
 /** @type {import("/sdk/console.js").ConsoleClient<ControllerToConsoleMessage, ConsoleToControllerMessage>} */
 const consoleClient = createConsoleClient();
 const audio = createBlufftionaryAudio(consoleClient.audio);
-const wordDeck = createPersistentWordDeck(OBSCURE_WORDS);
+const wordDeck = createPersistentWordDeck(OBSCURE_WORDS, {
+  storage: consoleClient.storage,
+});
 
 // Screens
 const lobbyScreen = requireElement("lobby-screen");
@@ -147,20 +149,11 @@ let revealAutoTimer = null;
 /** @type {Record<string, number>} */
 let recentAwardPopByPlayerId = {};
 
-async function loadJoinUrl() {
-  try {
-    const response = await fetch("/api/launcher");
-    if (response.ok) {
-      const data = await response.json();
-      if (typeof data.joinUrl === "string") {
-        joinUrlLabel.textContent = data.joinUrl;
-        return;
-      }
-    }
-  } catch {
-    // Ignore transient fetch failure
-  }
-  joinUrlLabel.textContent = window.location.origin;
+function subscribeToJoinInformation() {
+  consoleClient.onJoinInfoChange((joinInformation) => {
+    qrImage.src = joinInformation.qrCodeUrl;
+    joinUrlLabel.textContent = joinInformation.joinUrl ?? window.location.origin;
+  });
 }
 
 /**
@@ -524,6 +517,7 @@ function renderGameOver() {
   if (!engine) {
     return;
   }
+  consoleClient.setQueuePolicy("open");
   const snapshot = engine.getSnapshot();
   const winners = snapshot.players.filter((player) =>
     snapshot.winnerIds.includes(player.id)
@@ -767,6 +761,7 @@ function startNewGame() {
     return;
   }
 
+  consoleClient.setQueuePolicy("locked");
   clearRevealTimer();
   recentAwardPopByPlayerId = {};
   lastRenderedReadingIndex = -1;
@@ -805,6 +800,7 @@ function returnToLobby() {
   clearRevealTimer();
   recentAwardPopByPlayerId = {};
   engine = null;
+  consoleClient.setQueuePolicy("open");
   audio.setMusicMood("lobby");
   showScreen("lobby");
   renderLobby();
@@ -909,6 +905,50 @@ consoleClient.onPlayerLeave((playerId) => {
 });
 
 consoleClient.onMessage((playerId, message) => {
+  if (message.type === "host_action") {
+    if (playerId !== consoleClient.getMainControllerId()) {
+      return;
+    }
+    consoleClient.audio.unlock();
+    if (message.action === "start_game") {
+      if (!engine || engine.phase === EnginePhaseValue.GAME_OVER) {
+        startNewGame();
+      }
+      return;
+    }
+    if (message.action === "return_to_lobby") {
+      if (engine) {
+        returnToLobby();
+      }
+      return;
+    }
+    if (!engine) {
+      return;
+    }
+    if (
+      message.action === "next_round" &&
+      engine.phase === EnginePhaseValue.ROUND_SUMMARY
+    ) {
+      startNextWordRound();
+    } else if (
+      message.action === "advance_reading" &&
+      engine.phase === EnginePhaseValue.READING
+    ) {
+      const result = engine.advanceReading();
+      if (result.enteredVoting) {
+        audio.playVotingOpen();
+      }
+      renderActiveStage();
+      syncAllControllers();
+    } else if (
+      message.action === "advance_reveal" &&
+      engine.phase === EnginePhaseValue.REVEALING
+    ) {
+      stepRevealForward();
+    }
+    return;
+  }
+
   if (!engine) {
     return;
   }
@@ -1082,20 +1122,16 @@ muteButton.addEventListener("click", () => {
   consoleClient.audio.toggleMute();
 });
 
-launcherButton.addEventListener("click", async () => {
-  try {
-    await fetch("/api/launcher/select", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ gameId: null }),
-    });
-  } catch {
-    // Fall back to direct navigation
-  }
-  window.location.href = "/console/";
+launcherButton.addEventListener("click", () => {
+  void consoleClient.returnToLobby();
 });
 
-loadJoinUrl();
+subscribeToJoinInformation();
 renderLobby();
+void wordDeck.load().then(() => {
+  if (!engine) {
+    renderLobby();
+  }
+});
 audio.startMusic("lobby");
 window.requestAnimationFrame(animationLoop);

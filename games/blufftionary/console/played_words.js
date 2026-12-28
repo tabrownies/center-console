@@ -1,8 +1,11 @@
 /**
- * Persistent played-word tracking for Blufftionary backed by browser localStorage.
+ * Persistent played-word tracking for Blufftionary backed by `consoleClient.storage`.
  *
  * @typedef {import("../types.js").WordPrompt} WordPrompt
- * @typedef {{ getItem(key: string): string | null; setItem(key: string, value: string): void }} KeyValueStorage
+ * @typedef {{
+ *   get(key: string): Promise<unknown>;
+ *   set(key: string, value: unknown): Promise<void>;
+ * }} AsyncKeyValueStorage
  */
 
 export const PLAYED_WORDS_STORAGE_KEY = "blufftionary_played_words";
@@ -16,56 +19,29 @@ function normalizeWordKey(word) {
 }
 
 /**
- * Safely read browser localStorage when available.
- * @returns {KeyValueStorage | null}
- */
-export function getDefaultStorage() {
-  try {
-    if (typeof window !== "undefined" && window.localStorage) {
-      return window.localStorage;
-    }
-  } catch {
-    // Ignore restricted storage environments
-  }
-  return null;
-}
-
-/**
- * @param {KeyValueStorage | null} storage
+ * @param {unknown} rawValue
  * @param {Set<string>} validWordKeys
  * @returns {Set<string>}
  */
-function readPlayedWordKeys(storage, validWordKeys) {
-  if (!storage) {
+function parsePlayedWordKeys(rawValue, validWordKeys) {
+  if (!Array.isArray(rawValue)) {
     return new Set();
   }
-  try {
-    const raw = storage.getItem(PLAYED_WORDS_STORAGE_KEY);
-    if (!raw) {
-      return new Set();
-    }
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      return new Set();
-    }
-    /** @type {Set<string>} */
-    const restored = new Set();
-    for (const item of parsed) {
-      if (typeof item === "string") {
-        const key = normalizeWordKey(item);
-        if (validWordKeys.has(key)) {
-          restored.add(key);
-        }
+  /** @type {Set<string>} */
+  const restored = new Set();
+  for (const item of rawValue) {
+    if (typeof item === "string") {
+      const key = normalizeWordKey(item);
+      if (validWordKeys.has(key)) {
+        restored.add(key);
       }
     }
-    return restored;
-  } catch {
-    return new Set();
   }
+  return restored;
 }
 
 /**
- * @param {KeyValueStorage | null} storage
+ * @param {AsyncKeyValueStorage | null} storage
  * @param {Set<string>} playedWordKeys
  */
 function writePlayedWordKeys(storage, playedWordKeys) {
@@ -73,31 +49,34 @@ function writePlayedWordKeys(storage, playedWordKeys) {
     return;
   }
   try {
-    storage.setItem(
-      PLAYED_WORDS_STORAGE_KEY,
-      JSON.stringify(Array.from(playedWordKeys))
-    );
+    void Promise.resolve(
+      storage.set(PLAYED_WORDS_STORAGE_KEY, Array.from(playedWordKeys))
+    ).catch(() => {
+      // Ignore transient storage errors
+    });
   } catch {
-    // Ignore storage quota or private-mode errors
+    // Ignore synchronous storage errors
   }
 }
 
 /**
- * Create a shuffled word deck that remembers played words in `storage` across sessions,
- * auto-resets once every word has been played, and only persists a word once `markPlayed` is called.
+ * Create a shuffled word deck that keeps an in-memory cache synced with `storage`
+ * across sessions, auto-resets once every word has been played, and only persists
+ * a word once `markPlayed` is called.
  *
  * @param {readonly WordPrompt[]} words
- * @param {{ storage?: KeyValueStorage | null; random?: () => number }} [options]
+ * @param {{ storage?: AsyncKeyValueStorage | null; random?: () => number }} [options]
  */
 export function createPersistentWordDeck(words, options = {}) {
-  const storage =
-    options.storage === undefined ? getDefaultStorage() : options.storage;
+  const storage = options.storage ?? null;
   const random = options.random ?? Math.random;
 
   const validWordKeys = new Set(words.map((entry) => normalizeWordKey(entry.word)));
-  let playedWordKeys = readPlayedWordKeys(storage, validWordKeys);
+  /** @type {Set<string>} */
+  let playedWordKeys = new Set();
   /** @type {WordPrompt[]} */
   let remaining = [];
+  let resetGeneration = 0;
 
   /**
    * @param {WordPrompt[]} list
@@ -126,6 +105,44 @@ export function createPersistentWordDeck(words, options = {}) {
   }
 
   return {
+    /**
+     * Hydrate the in-memory played-word cache from persistent storage.
+     * @returns {Promise<{ playedCount: number; totalCount: number }>}
+     */
+    async load() {
+      if (!storage) {
+        return {
+          playedCount: playedWordKeys.size,
+          totalCount: words.length,
+        };
+      }
+      const generationAtStart = resetGeneration;
+      try {
+        const storedValue = await storage.get(PLAYED_WORDS_STORAGE_KEY);
+        if (generationAtStart !== resetGeneration) {
+          return {
+            playedCount: playedWordKeys.size,
+            totalCount: words.length,
+          };
+        }
+        const restored = parsePlayedWordKeys(storedValue, validWordKeys);
+        for (const key of restored) {
+          playedWordKeys.add(key);
+        }
+        if (remaining.length > 0 && restored.size > 0) {
+          remaining = remaining.filter(
+            (entry) => !playedWordKeys.has(normalizeWordKey(entry.word))
+          );
+        }
+      } catch {
+        // Ignore transient storage read failures
+      }
+      return {
+        playedCount: playedWordKeys.size,
+        totalCount: words.length,
+      };
+    },
+
     /**
      * Draw the next unplayed word without marking it played yet.
      * @returns {WordPrompt}
@@ -157,6 +174,7 @@ export function createPersistentWordDeck(words, options = {}) {
      * Clear all played-word history so the full word bank is fresh again.
      */
     resetPlayed() {
+      resetGeneration += 1;
       playedWordKeys = new Set();
       remaining = [];
       writePlayedWordKeys(storage, playedWordKeys);

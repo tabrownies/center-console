@@ -114,9 +114,11 @@ export interface LobbyPlayer {
   isGhost: boolean;
 }
 
-export type ControllerToConsoleMessage = {
-  type: "leave_lobby";
-};
+export type ControllerToConsoleMessage =
+  | { type: "leave_lobby" }
+  | { type: "main_start_game" }
+  | { type: "main_random_ghost" }
+  | { type: "main_return_to_lobby" };
 
 export interface LobbyStateMessage {
   type: "lobby_state";

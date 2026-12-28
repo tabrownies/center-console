@@ -370,6 +370,7 @@ function returnToLobby() {
   animatedMatchResolutions.clear();
   activeEngine = null;
   currentScreen = "lobby";
+  consoleClient.setQueuePolicy("open");
   soundManager.setMusicDucked(false);
   revealBeatOverlay.classList.add("hidden");
   showOnlyScreen(lobbyScreen);
@@ -1262,6 +1263,7 @@ async function completeTournamentRound(capturedToken) {
 function showChampionScreen({ championName, subtitle, finalBattle }) {
   clearRoundTimer();
   currentScreen = "champion";
+  consoleClient.setQueuePolicy("open");
   soundManager.setMusicDucked(false);
   soundManager.playVictoryFanfare();
 
@@ -1296,6 +1298,7 @@ function startGame() {
   sessionToken += 1;
   clearRoundTimer();
   isRevealInProgress = false;
+  consoleClient.setQueuePolicy("locked");
 
   if (selectedMode === GameMode.VS_COMPUTER) {
     startVsComputerGame(players);
@@ -1390,7 +1393,47 @@ consoleClient.onPlayerLeave(() => {
 });
 
 consoleClient.onMessage((playerId, payload) => {
-  if (!payload || payload.type !== "throw" || !activeEngine || currentScreen !== "playing") {
+  if (!payload || typeof payload !== "object") {
+    return;
+  }
+
+  if (playerId === consoleClient.getMainControllerId()) {
+    if (payload.type === "main_start_game") {
+      if (currentScreen === "lobby") {
+        startGame();
+      }
+      return;
+    }
+    if (payload.type === "main_play_again") {
+      if (currentScreen === "champion") {
+        const players = getConnectedNamedPlayers();
+        if (players.length < 2 || players.length > 128) {
+          returnToLobby();
+        } else {
+          startGame();
+        }
+      }
+      return;
+    }
+    if (payload.type === "main_set_mode") {
+      if (
+        currentScreen === "lobby" &&
+        (payload.mode === GameMode.VS_COMPUTER ||
+          payload.mode === GameMode.TOURNAMENT)
+      ) {
+        selectedMode = payload.mode;
+        setActivePill(modeSelector, "data-mode", selectedMode);
+        renderLobby();
+      }
+      return;
+    }
+    if (payload.type === "main_return_to_lobby") {
+      returnToLobby();
+      return;
+    }
+  }
+
+  if (payload.type !== "throw" || !activeEngine || currentScreen !== "playing") {
     return;
   }
 

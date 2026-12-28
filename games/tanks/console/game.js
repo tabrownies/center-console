@@ -156,11 +156,6 @@ let roundEndTimer = 0;
 // 100-Level Campaign state
 const CAMPAIGN_BEST_KEY = "tanks_campaign_best_mission";
 let bestClearedMission = 0;
-try {
-  bestClearedMission = Number(localStorage.getItem(CAMPAIGN_BEST_KEY) || "0") || 0;
-} catch {
-  // ignore
-}
 let campaignStartMission = 1;
 let campaignMission = 1;
 let campaignLives = CAMPAIGN_CONFIG.startingLives;
@@ -358,6 +353,24 @@ missionNext10Button.addEventListener("click", () => {
 
 renderModeUI();
 
+void consoleClient.storage
+  .get(CAMPAIGN_BEST_KEY)
+  .then((storedBest) => {
+    const parsedBest = Number(storedBest);
+    if (Number.isFinite(parsedBest) && parsedBest > bestClearedMission) {
+      bestClearedMission = Math.min(
+        CAMPAIGN_CONFIG.totalMissions,
+        Math.floor(parsedBest)
+      );
+      if (phase === "lobby" && gameMode === "campaign") {
+        renderCampaignPicker();
+      }
+    }
+  })
+  .catch(() => {
+    // ignore storage read errors
+  });
+
 // Active round entities
 /** @type {Tank[]} */
 let tanks = [];
@@ -469,6 +482,7 @@ function startMatch() {
       : [...readyIds];
   wins = new Map(activePlayerIds.map((id) => [id, 0]));
   roundNumber = 0;
+  consoleClient.setQueuePolicy("locked");
 
   if (gameMode === "campaign") {
     campaignMission = campaignStartMission;
@@ -1057,8 +1071,54 @@ consoleClient.onButtonDown((playerId, button) => {
   if (button === "b") dropMine(tank);
 });
 
+function retryCampaignMission() {
+  if (gameMode !== "campaign") return;
+  consoleClient.setQueuePolicy("locked");
+  campaignLives = CAMPAIGN_CONFIG.startingLives;
+  campaignWon = false;
+  endOverlay.classList.add("hidden");
+  retryCampaignButton.style.display = "none";
+  audio.unlock();
+  startNextRound();
+}
+
+function returnToLobby() {
+  audio.stopMusic();
+  hideBanner();
+  phase = "lobby";
+  consoleClient.setQueuePolicy("open");
+  activePlayerIds = [];
+  tanks = [];
+  manualPoolOverride = false;
+  endOverlay.classList.add("hidden");
+  retryCampaignButton.style.display = "none";
+  lobbyOverlay.classList.remove("hidden");
+  updateLobbyUI();
+  renderModeUI();
+}
+
 consoleClient.onMessage((playerId, message) => {
   if (!message || typeof message !== "object") return;
+
+  if (playerId === consoleClient.getMainControllerId()) {
+    if (message.type === "host_start_match" && phase === "lobby") {
+      startMatch();
+      return;
+    }
+    if (
+      message.type === "host_retry_campaign" &&
+      phase === "match_end" &&
+      gameMode === "campaign" &&
+      !campaignWon
+    ) {
+      retryCampaignMission();
+      return;
+    }
+    if (message.type === "host_return_lobby" && phase !== "lobby") {
+      returnToLobby();
+      return;
+    }
+  }
 
   // Drag-and-release fire at exact release angle
   if (
@@ -1098,27 +1158,8 @@ consoleClient.onMessage((playerId, message) => {
 });
 
 startButton.addEventListener("click", startMatch);
-retryCampaignButton.addEventListener("click", () => {
-  if (gameMode !== "campaign") return;
-  campaignLives = CAMPAIGN_CONFIG.startingLives;
-  campaignWon = false;
-  endOverlay.classList.add("hidden");
-  retryCampaignButton.style.display = "none";
-  audio.unlock();
-  startNextRound();
-});
-restartButton.addEventListener("click", () => {
-  audio.stopMusic();
-  phase = "lobby";
-  activePlayerIds = [];
-  tanks = [];
-  manualPoolOverride = false;
-  endOverlay.classList.add("hidden");
-  retryCampaignButton.style.display = "none";
-  lobbyOverlay.classList.remove("hidden");
-  updateLobbyUI();
-  renderModeUI();
-});
+retryCampaignButton.addEventListener("click", retryCampaignMission);
+restartButton.addEventListener("click", returnToLobby);
 
 // ======================== SIMULATION LOOP ========================
 
@@ -1177,6 +1218,7 @@ function update(deltaSeconds) {
         if (campaignLastOutcome === "cleared") {
           if (campaignMission >= CAMPAIGN_CONFIG.totalMissions) {
             phase = "match_end";
+            consoleClient.setQueuePolicy("open");
             campaignWon = true;
             audio.stopMusic();
             hideBanner();
@@ -1191,6 +1233,7 @@ function update(deltaSeconds) {
           }
         } else if (campaignLives <= 0) {
           phase = "match_end";
+          consoleClient.setQueuePolicy("open");
           campaignWon = false;
           audio.stopMusic();
           hideBanner();
@@ -1211,6 +1254,7 @@ function update(deltaSeconds) {
       );
       if (champion) {
         phase = "match_end";
+        consoleClient.setQueuePolicy("open");
         audio.stopMusic();
         hideBanner();
         matchWinnerTitle.textContent = `${consoleClient.getPlayerName(champion)} Wins!`;
@@ -1551,11 +1595,11 @@ function update(deltaSeconds) {
 
       if (campaignMission > bestClearedMission) {
         bestClearedMission = campaignMission;
-        try {
-          localStorage.setItem(CAMPAIGN_BEST_KEY, String(bestClearedMission));
-        } catch {
-          // ignore
-        }
+        void consoleClient.storage
+          .set(CAMPAIGN_BEST_KEY, bestClearedMission)
+          .catch(() => {
+            // ignore storage write errors
+          });
       }
 
       let bonusNote = "";

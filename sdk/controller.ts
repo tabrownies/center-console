@@ -1,11 +1,19 @@
 import type {
   Button,
+  GameToShellBridgeMessage,
   HostToPlayerMessage,
   PlayerToHostMessage,
+  ShellToGameBridgeMessage,
+  StateSyncEnvelope,
   Stick,
 } from "./protocol.js";
+import {
+  createControllerAudioManager,
+  type ControllerAudio,
+} from "./controller/audio.js";
 import { vibrate } from "./controller/haptics.js";
 import { createInputThrottler } from "./controller/input_throttler.js";
+import { mountMainControllerMenuButton } from "./controller/main_menu_button.js";
 import {
   createConnectionStatusBanner,
   createNamePromptOverlay,
@@ -31,6 +39,18 @@ const RELOAD_HANDSHAKE_TIMEOUT_MILLISECONDS = 220;
 const NORMAL_CLOSE_CODE = 1000;
 
 function getOrCreatePlayerId(): string {
+  if (typeof location !== "undefined") {
+    try {
+      const simulatedPlayerId = new URLSearchParams(location.search).get(
+        "simPlayer"
+      );
+      if (simulatedPlayerId && simulatedPlayerId.trim()) {
+        return `sim_${simulatedPlayerId.trim().slice(0, 20)}`;
+      }
+    } catch {
+      // ignore
+    }
+  }
   const existing = readSavedPlayerId();
   if (existing) return existing;
   const playerId = `p_${Math.random().toString(36).slice(2, 8)}`;
@@ -48,14 +68,40 @@ export interface ControllerClientOptions {
   showConnectionStatus?: boolean;
 }
 
+function isStateSyncEnvelope(payload: unknown): payload is StateSyncEnvelope {
+  return (
+    typeof payload === "object" &&
+    payload !== null &&
+    "__cc" in payload &&
+    (payload as StateSyncEnvelope).__cc === "state_sync" &&
+    ((payload as StateSyncEnvelope).scope === "shared" ||
+      (payload as StateSyncEnvelope).scope === "player")
+  );
+}
+
 export interface ControllerClient<
   TControllerToConsoleMessage = unknown,
   TConsoleToControllerMessage = unknown,
 > {
   readonly playerId: string;
+  readonly audio: ControllerAudio;
   setName(name: string): void;
   promptName(): void;
   onNameChange(callback: (name: string | null) => void): () => void;
+  isMainController(): boolean;
+  onMainControllerChange(
+    callback: (isMainController: boolean) => void
+  ): () => void;
+  returnToLauncher(): void;
+  selectLauncherGame(gameId: string): void;
+  mountMenuButton(
+    onOpenMenu: () => void,
+    options?: { label?: string }
+  ): { destroy: () => void };
+  getSharedState<T = unknown>(): T | undefined;
+  getPlayerState<T = unknown>(): T | undefined;
+  onSharedStateChange<T = unknown>(callback: (state: T) => void): () => void;
+  onPlayerStateChange<T = unknown>(callback: (state: T) => void): () => void;
   vibrate(pattern: number | number[]): void;
   setStick(stick: Stick, x: number, y: number): void;
   setButton(button: Button, down: boolean): void;
@@ -91,10 +137,29 @@ export function createControllerClient<
     (payload: TConsoleToControllerMessage) => void
   >();
   const nameListeners = new Set<(name: string | null) => void>();
+  const mainControllerListeners = new Set<
+    (isMainController: boolean) => void
+  >();
+  const sharedStateListeners = new Set<(state: unknown) => void>();
+  const playerStateListeners = new Set<(state: unknown) => void>();
   const connectionListeners = new Set<(connected: boolean) => void>();
   const consoleListeners = new Set<(connected: boolean) => void>();
 
+  const audio = createControllerAudioManager();
+  let mainController = false;
+  let latestSharedState: unknown = undefined;
+  let latestPlayerState: unknown = undefined;
+
+  const bridgeMode =
+    !websocketUrl &&
+    typeof window !== "undefined" &&
+    window.parent !== null &&
+    window.parent !== window &&
+    (window.location.protocol === "about:" ||
+      document.documentElement?.dataset?.ccBridge === "postmessage");
+
   const canUseFallbackTransport =
+    !bridgeMode &&
     !websocketUrl &&
     typeof EventSource !== "undefined" &&
     typeof fetch !== "undefined";
@@ -142,6 +207,115 @@ export function createControllerClient<
     });
   };
 
+  const QUEUE_OVERLAY_ID = "cc-queue-status-overlay";
+  const updateQueueStatusOverlay = (
+    queued: boolean,
+    position?: number,
+    totalQueued?: number,
+    maximumPlayers?: number
+  ) => {
+    if (typeof document === "undefined") return;
+    const existingOverlay = document.getElementById(QUEUE_OVERLAY_ID);
+    if (!queued) {
+      existingOverlay?.remove();
+      return;
+    }
+
+    const overlay = existingOverlay ?? document.createElement("div");
+    overlay.id = QUEUE_OVERLAY_ID;
+    Object.assign(overlay.style, {
+      position: "fixed",
+      inset: "0",
+      zIndex: "99990",
+      backgroundColor: "#f5efe2",
+      backgroundImage: "radial-gradient(#ddd2bc 1.25px, transparent 1.25px)",
+      backgroundSize: "20px 20px",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: "20px",
+      fontFamily:
+        '"Avenir Next", ui-rounded, system-ui, -apple-system, sans-serif',
+      color: "#18181b",
+    });
+
+    const queuePosition =
+      typeof position === "number" && position > 0 ? position : 1;
+    const capacityHint =
+      typeof maximumPlayers === "number" && maximumPlayers > 0
+        ? `This game fits up to ${maximumPlayers} players.`
+        : "";
+    const queueCountHint =
+      typeof totalQueued === "number" && totalQueued > 1
+        ? ` (${queuePosition} of ${totalQueued} waiting)`
+        : "";
+
+    overlay.innerHTML = "";
+    const card = document.createElement("div");
+    Object.assign(card.style, {
+      width: "100%",
+      maxWidth: "380px",
+      background: "#fffdf7",
+      border: "3px solid #18181b",
+      boxShadow: "6px 6px 0 #18181b",
+      borderRadius: "20px",
+      padding: "26px 22px",
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      gap: "12px",
+      textAlign: "center",
+    });
+
+    const badge = document.createElement("div");
+    badge.textContent = `You're #${queuePosition} in line!`;
+    Object.assign(badge.style, {
+      padding: "6px 14px",
+      borderRadius: "999px",
+      background: "#ffcf56",
+      border: "2.5px solid #18181b",
+      boxShadow: "2.5px 2.5px 0 #18181b",
+      fontWeight: "900",
+      fontSize: "0.94rem",
+    });
+
+    const heading = document.createElement("h2");
+    heading.textContent = "Game is Full";
+    Object.assign(heading.style, {
+      fontSize: "1.55rem",
+      fontWeight: "900",
+      margin: "0",
+    });
+
+    const messageParagraph = document.createElement("p");
+    messageParagraph.textContent = `You'll join automatically when a spot opens or the next game starts.${queueCountHint}`;
+    Object.assign(messageParagraph.style, {
+      margin: "0",
+      fontSize: "0.95rem",
+      fontWeight: "700",
+      color: "#57534e",
+      lineHeight: "1.45",
+    });
+
+    card.append(badge, heading, messageParagraph);
+    if (capacityHint) {
+      const capacityParagraph = document.createElement("p");
+      capacityParagraph.textContent = capacityHint;
+      Object.assign(capacityParagraph.style, {
+        margin: "0",
+        fontSize: "0.82rem",
+        fontWeight: "800",
+        color: "#78716c",
+      });
+      card.append(capacityParagraph);
+    }
+
+    overlay.appendChild(card);
+    if (!existingOverlay) {
+      document.body.appendChild(overlay);
+    }
+  };
+
   const notifyConnectionChange = (connected: boolean) => {
     hostConnected = connected;
     if (connected) everHostConnected = true;
@@ -160,7 +334,17 @@ export function createControllerClient<
     });
   };
 
+  const postToShell = (payload: GameToShellBridgeMessage) => {
+    if (typeof window !== "undefined" && window.parent) {
+      window.parent.postMessage(payload, "*");
+    }
+  };
+
   const sendHostMessage = (message: PlayerToHostMessage): boolean => {
+    if (bridgeMode) {
+      postToShell({ __ccBridge: true, channel: "controller", message });
+      return true;
+    }
     if (transportMode === "server-sent-events") {
       if (!eventStreamOpen) return false;
       postOverHttp(message);
@@ -323,7 +507,41 @@ export function createControllerClient<
         }
         return;
 
+      case "main_controller": {
+        const nextMainController = Boolean(message.isMainController);
+        if (nextMainController !== mainController) {
+          mainController = nextMainController;
+          mainControllerListeners.forEach((callback) =>
+            callback(mainController)
+          );
+        }
+        return;
+      }
+
+      case "queue_status":
+        updateQueueStatusOverlay(
+          Boolean(message.queued),
+          message.position,
+          message.totalQueued,
+          message.maximumPlayers
+        );
+        return;
+
       case "game_message":
+        if (isStateSyncEnvelope(message.payload)) {
+          if (message.payload.scope === "shared") {
+            latestSharedState = message.payload.state;
+            sharedStateListeners.forEach((callback) =>
+              callback(latestSharedState)
+            );
+          } else {
+            latestPlayerState = message.payload.state;
+            playerStateListeners.forEach((callback) =>
+              callback(latestPlayerState)
+            );
+          }
+          return;
+        }
         messageListeners.forEach((callback) =>
           callback(message.payload as TConsoleToControllerMessage)
         );
@@ -349,7 +567,16 @@ export function createControllerClient<
         checkGameContext(message.activeGameId);
         return;
 
+      case "latency_ping":
+        sendHostMessage({
+          kind: "latency_pong",
+          pingId: message.pingId,
+          sentAtMilliseconds: message.sentAtMilliseconds,
+        });
+        return;
+
       case "reload":
+        if (bridgeMode) return;
         triggerReload(message.activeGameId);
         return;
 
@@ -516,7 +743,21 @@ export function createControllerClient<
     });
   };
 
-  connect();
+  if (bridgeMode) {
+    window.addEventListener("message", (event) => {
+      const data = event.data as ShellToGameBridgeMessage | undefined;
+      if (!data || data.__ccBridge !== true) return;
+      if (data.channel === "controller") {
+        handleIncomingMessage(data.message);
+      } else if (data.channel === "connection") {
+        notifyConnectionChange(data.connected);
+      }
+    });
+    notifyConnectionChange(true);
+    postToShell({ __ccBridge: true, channel: "action", action: "ready" });
+  } else {
+    connect();
+  }
 
   const handleWake = () => {
     if (pendingReload) {
@@ -536,6 +777,7 @@ export function createControllerClient<
       }
       return;
     }
+    if (bridgeMode) return;
     if (
       !socket ||
       socket.readyState === WebSocket.CLOSED ||
@@ -586,11 +828,51 @@ export function createControllerClient<
     return () => listeners.delete(callback);
   };
 
-  return {
+  const controllerApi: ControllerClient<
+    TControllerToConsoleMessage,
+    TConsoleToControllerMessage
+  > = {
     playerId,
+    audio,
     setName: (name) => submitName(name),
     promptName: () => nameOverlay.show(),
     onNameChange: (callback) => subscribe(nameListeners, callback),
+    isMainController: () => mainController,
+    onMainControllerChange: (callback) =>
+      subscribe(mainControllerListeners, callback),
+    returnToLauncher: () => {
+      if (!mainController) return;
+      sendHostMessage({ kind: "return_to_launcher" });
+      if (bridgeMode) {
+        postToShell({
+          __ccBridge: true,
+          channel: "action",
+          action: "return_to_lobby",
+        });
+      }
+    },
+    selectLauncherGame: (gameId) => {
+      if (!mainController || !gameId) return;
+      sendHostMessage({ kind: "launcher_select_game", gameId });
+    },
+    mountMenuButton: (onOpenMenu, buttonOptions) =>
+      mountMainControllerMenuButton({
+        controller: controllerApi,
+        onOpenMenu,
+        label: buttonOptions?.label,
+      }),
+    getSharedState: <T = unknown>() => latestSharedState as T | undefined,
+    getPlayerState: <T = unknown>() => latestPlayerState as T | undefined,
+    onSharedStateChange: <T = unknown>(callback: (state: T) => void) =>
+      subscribe(
+        sharedStateListeners,
+        callback as (state: unknown) => void
+      ),
+    onPlayerStateChange: <T = unknown>(callback: (state: T) => void) =>
+      subscribe(
+        playerStateListeners,
+        callback as (state: unknown) => void
+      ),
     vibrate,
     setStick: (stick, x, y) => inputThrottler.setStick(stick, x, y),
     setButton: (button, down) => inputThrottler.setButton(button, down),
@@ -599,4 +881,6 @@ export function createControllerClient<
     onConnectionChange: (callback) => subscribe(connectionListeners, callback),
     onConsoleChange: (callback) => subscribe(consoleListeners, callback),
   };
+
+  return controllerApi;
 }

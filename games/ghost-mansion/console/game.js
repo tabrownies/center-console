@@ -287,8 +287,42 @@ consoleClient.onPlayerNameChange((playerId) => {
   }
 });
 
+function returnToLobby() {
+  audio.stopAllLoops();
+  phase = "lobby";
+  selectedGhostId = null;
+  consoleClient.setQueuePolicy("open");
+  countdownOverlay.style.display = "none";
+  mapOverlay.classList.add("hidden");
+  endOverlay.classList.add("hidden");
+  lobbyOverlay.classList.remove("hidden");
+  updateLobbyUI();
+}
+
+function startMatchFromMainController() {
+  const readyIds = getReadyPlayerIds();
+  if (readyIds.length < 2) return;
+
+  if (!selectedGhostId || !readyIds.includes(selectedGhostId)) {
+    selectedGhostId = readyIds[Math.floor(Math.random() * readyIds.length)];
+  }
+
+  const targetRange = readyIds.length >= 6 ? "6–9P" : "2–5P";
+  const candidateMaps = MAPS.filter((map) => map.playerRange === targetRange);
+  if (!candidateMaps.some((map) => map.id === selectedMapId)) {
+    const randomMap =
+      candidateMaps[Math.floor(Math.random() * candidateMaps.length)] ?? MAPS[0];
+    selectedMapId = randomMap.id;
+    applyMapLayout();
+  }
+
+  startMatch();
+}
+
 consoleClient.onMessage((playerId, message) => {
-  if (message && message.type === "leave_lobby") {
+  if (!message) return;
+
+  if (message.type === "leave_lobby") {
     if (phase === "lobby") {
       leftLobbyIds.add(playerId);
       if (selectedGhostId === playerId) {
@@ -296,6 +330,29 @@ consoleClient.onMessage((playerId, message) => {
       }
       updateLobbyUI();
     }
+    return;
+  }
+
+  if (playerId !== consoleClient.getMainControllerId()) return;
+
+  if (message.type === "main_random_ghost") {
+    if (phase !== "lobby") return;
+    const readyIds = getReadyPlayerIds();
+    if (readyIds.length < 2) return;
+    selectedGhostId = readyIds[Math.floor(Math.random() * readyIds.length)];
+    updateLobbyUI();
+    return;
+  }
+
+  if (message.type === "main_start_game") {
+    if (phase === "lobby" || phase === "ended") {
+      startMatchFromMainController();
+    }
+    return;
+  }
+
+  if (message.type === "main_return_to_lobby") {
+    returnToLobby();
   }
 });
 
@@ -396,6 +453,7 @@ function startMatch() {
   lightningTimer = 0;
   winner = null;
   phase = "countdown";
+  consoleClient.setQueuePolicy("locked");
 
   lobbyOverlay.classList.add("hidden");
   mapOverlay.classList.add("hidden");
@@ -496,6 +554,7 @@ function renderAwards() {
 function endMatch(matchWinner) {
   phase = "ended";
   winner = matchWinner;
+  consoleClient.setQueuePolicy("open");
   audio.stopAllLoops();
   audio.playWin(matchWinner);
   if (matchWinner === "seekers") {
@@ -512,13 +571,7 @@ function endMatch(matchWinner) {
 }
 
 startButton.addEventListener("click", startMatch);
-restartButton.addEventListener("click", () => {
-  phase = "lobby";
-  selectedGhostId = null;
-  endOverlay.classList.add("hidden");
-  lobbyOverlay.classList.remove("hidden");
-  updateLobbyUI();
-});
+restartButton.addEventListener("click", returnToLobby);
 
 /**
  * @param {Point} entity

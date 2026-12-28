@@ -9,6 +9,7 @@ import {
   listAssetPacks,
   type UploadedPackImage,
 } from "./asset_packs.js";
+import type { BugReportPayload } from "../protocol.js";
 import type { GameCatalog } from "./game_catalog.js";
 import {
   handlePlayerEventStream,
@@ -18,6 +19,8 @@ import type { SessionHub } from "./session_hub.js";
 
 const LAUNCHER_CONSOLE_FILE = "console.html";
 const LAUNCHER_CONTROLLER_FILE = "controller.html";
+const LAUNCHER_FAVICON_PNG_FILE = "favicon.png";
+const LAUNCHER_FAVICON_SVG_FILE = "favicon.svg";
 const NOSLEEP_SCRIPT_FILE = "nosleep.min.js";
 const MAXIMUM_JSON_BODY_SIZE = "25mb";
 const LOCALHOST_REMOTE_ADDRESSES = new Set([
@@ -45,6 +48,7 @@ export interface HttpServerDependencies {
   sdkRootDirectory: string;
   sdkBuildDirectory: string;
   launcherDirectory: string;
+  onBugReport?: (report: BugReportPayload) => Promise<void> | void;
 }
 
 /**
@@ -62,6 +66,7 @@ export function createHttpServer(
     sdkRootDirectory,
     sdkBuildDirectory,
     launcherDirectory,
+    onBugReport,
   } = dependencies;
 
   const application = express();
@@ -77,6 +82,17 @@ export function createHttpServer(
   );
   application.get("/qr.svg", (_request, response) => {
     response.type("image/svg+xml").send(qrCodeSvg);
+  });
+  application.get("/favicon.png", (_request, response) => {
+    response.type("image/png");
+    response.sendFile(path.join(launcherDirectory, LAUNCHER_FAVICON_PNG_FILE));
+  });
+  application.get("/favicon.svg", (_request, response) => {
+    response.type("image/svg+xml");
+    response.sendFile(path.join(launcherDirectory, LAUNCHER_FAVICON_SVG_FILE));
+  });
+  application.get("/favicon.ico", (_request, response) => {
+    response.redirect(302, "/favicon.png");
   });
 
   // Launcher API
@@ -100,6 +116,53 @@ export function createHttpServer(
     // Reload every connected phone into the selected game (or back to launcher)
     hub.reloadAllPlayers(catalog.activeGameId);
     response.json({ activeGameId: catalog.activeGameId });
+  });
+
+  // On-demand controller latency ping tool
+  application.post("/api/launcher/ping", async (_request, response) => {
+    const results = await hub.pingAllControllers();
+    response.json({ results });
+  });
+
+  // Built-in Beta bug report submission endpoint
+  application.post("/api/bugs", async (request, response) => {
+    const body = request.body as Partial<BugReportPayload> | undefined;
+    if (!body || typeof body.description !== "string" || !body.description.trim()) {
+      response.status(400).json({ error: "Bug description is required" });
+      return;
+    }
+
+    const report: BugReportPayload = {
+      targetType: body.targetType === "platform" ? "platform" : "game",
+      gameId: typeof body.gameId === "string" ? body.gameId : catalog.activeGameId,
+      gameName: typeof body.gameName === "string" ? body.gameName : null,
+      section: typeof body.section === "string" ? body.section : null,
+      role:
+        body.role === "console" ||
+        body.role === "controller" ||
+        body.role === "main_controller"
+          ? body.role
+          : "console",
+      title:
+        typeof body.title === "string" && body.title.trim()
+          ? body.title.trim().slice(0, 140)
+          : body.description.trim().slice(0, 80),
+      description: body.description.trim().slice(0, 4000),
+      diagnostics: body.diagnostics,
+      createdAtIso: body.createdAtIso ?? new Date().toISOString(),
+    };
+
+    try {
+      if (onBugReport) {
+        await onBugReport(report);
+      }
+      response.status(201).json({ submitted: true, report });
+    } catch (error) {
+      response.status(500).json({
+        error:
+          error instanceof Error ? error.message : "Failed to submit bug report",
+      });
+    }
   });
 
   // Active-game custom image pack API (persisted in <activeGame>/assets/packs/)
@@ -231,6 +294,12 @@ export function createHttpServer(
 
   application.use("/console", (request, response, next) => {
     const activeGame = catalog.getActiveGame();
+    if (activeGame?.format === "bundled") {
+      if (request.path === "/" || request.path === "/index.html") {
+        response.sendFile(activeGame.consoleEntryFile);
+        return;
+      }
+    }
     const middleware = activeGame
       ? getStaticMiddleware(activeGame.consoleDirectory)
       : launcherConsoleMiddleware;
@@ -239,6 +308,12 @@ export function createHttpServer(
 
   application.use("/controller", (request, response, next) => {
     const activeGame = catalog.getActiveGame();
+    if (activeGame?.format === "bundled") {
+      if (request.path === "/" || request.path === "/index.html") {
+        response.sendFile(activeGame.controllerEntryFile);
+        return;
+      }
+    }
     const middleware = activeGame
       ? getStaticMiddleware(activeGame.controllerDirectory)
       : launcherControllerMiddleware;

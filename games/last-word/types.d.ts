@@ -100,10 +100,16 @@ export interface EngineSnapshot {
   winnerId: string | null;
 }
 
+export type LastWordHostAction =
+  | "start_round"
+  | "new_category"
+  | "return_to_lobby";
+
 export type ControllerToConsoleMessage =
   | { type: "submit_word"; word: string }
   | { type: "call_word"; wordId: number }
-  | { type: "cast_vote"; counts: boolean };
+  | { type: "cast_vote"; counts: boolean }
+  | { type: "host_action"; action: LastWordHostAction };
 
 export type ConsoleToControllerMessage =
   | {

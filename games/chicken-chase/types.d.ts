@@ -283,7 +283,10 @@ export interface CowboyGameStateMessage {
   recovering: boolean;
 }
 
-export type ControllerToConsoleMessage = never;
+export type ControllerToConsoleMessage =
+  | { type: "host_random_chicken" }
+  | { type: "host_start_match" }
+  | { type: "host_return_lobby" };
 
 export type ConsoleToControllerMessage =
   | LobbyStateMessage

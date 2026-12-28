@@ -1,0 +1,179 @@
+name: Deploy Center Console Beta
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_installers:
+        description: "Build and upload macOS + Windows Electron installers"
+        type: boolean
+        default: true
+  push:
+    branches:
+      - main
+    paths:
+      - "web/**"
+      - "infra/**"
+      - "desktop/**"
+      - "sdk/**"
+      - "games/**"
+      - ".github/workflows/deploy-beta.yml"
+
+concurrency:
+  group: deploy-centerconsole-beta
+  cancel-in-progress: false
+
+jobs:
+  build-mac:
+    name: Build macOS Installer
+    if: github.event_name != 'workflow_dispatch' || inputs.build_installers == true
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Build SDK
+        working-directory: sdk
+        run: npm ci && npm run build
+
+      - name: Build Desktop App and macOS DMG
+        working-directory: desktop
+        run: npm ci && npm run dist:mac
+
+      - name: Prepare macOS installer artifact
+        shell: bash
+        run: |
+          mkdir -p release-artifacts
+          dmg_file=$(ls -t desktop/dist/*.dmg | head -n 1)
+          cp "$dmg_file" release-artifacts/Center-Console-Beta-Mac.dmg
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-installer
+          path: release-artifacts/Center-Console-Beta-Mac.dmg
+          retention-days: 1
+
+  build-win:
+    name: Build Windows Installer
+    if: github.event_name != 'workflow_dispatch' || inputs.build_installers == true
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Build SDK
+        working-directory: sdk
+        run: npm ci && npm run build
+
+      - name: Build Desktop App and Windows EXE
+        working-directory: desktop
+        run: npm ci && npm run dist:win
+
+      - name: Prepare Windows installer artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
+          $exe = Get-ChildItem desktop/dist/*.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          Copy-Item $exe.FullName release-artifacts/Center-Console-Beta-Windows.exe
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: win-installer
+          path: release-artifacts/Center-Console-Beta-Windows.exe
+          retention-days: 1
+
+  deploy-aws:
+    name: Deploy Infrastructure, Website & Installers
+    needs: [build-mac, build-win]
+    if: always() && (needs.build-mac.result == 'success' || needs.build-mac.result == 'skipped') && (needs.build-win.result == 'success' || needs.build-win.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION || 'us-west-2' }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Terraform Init & Apply
+        working-directory: infra
+        env:
+          TF_VAR_domain_name: ${{ vars.DOMAIN_NAME || 'centerconsole.games' }}
+          TF_VAR_aws_region: ${{ vars.AWS_REGION || 'us-west-2' }}
+          TF_VAR_create_route53_zone: ${{ vars.CREATE_ROUTE53_ZONE || 'true' }}
+        run: |
+          terraform init \
+            -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
+            -backend-config="key=centerconsole/beta/terraform.tfstate" \
+            -backend-config="region=${{ vars.AWS_REGION || 'us-west-2' }}"
+          terraform apply -auto-approve
+
+      - name: Read Terraform outputs
+        id: terraform_outputs
+        working-directory: infra
+        run: |
+          echo "web_bucket=$(terraform output -raw web_bucket_name)" >> "$GITHUB_OUTPUT"
+          echo "distribution_id=$(terraform output -raw cloudfront_distribution_id)" >> "$GITHUB_OUTPUT"
+          echo "site_url=$(terraform output -raw site_url)" >> "$GITHUB_OUTPUT"
+
+      - name: Sync static website to S3
+        run: |
+          aws s3 sync web/ "s3://${{ steps.terraform_outputs.outputs.web_bucket }}/" \
+            --delete \
+            --exclude "downloads/*"
+
+      - name: Download macOS installer artifact
+        if: needs.build-mac.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: mac-installer
+          path: release-artifacts
+
+      - name: Download Windows installer artifact
+        if: needs.build-win.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: win-installer
+          path: release-artifacts
+
+      - name: Upload installers to S3 /downloads/
+        if: needs.build-mac.result == 'success' || needs.build-win.result == 'success'
+        run: |
+          if [ -f release-artifacts/Center-Console-Beta-Mac.dmg ]; then
+            aws s3 cp release-artifacts/Center-Console-Beta-Mac.dmg \
+              "s3://${{ steps.terraform_outputs.outputs.web_bucket }}/downloads/Center-Console-Beta-Mac.dmg" \
+              --content-type "application/x-apple-diskimage"
+          fi
+          if [ -f release-artifacts/Center-Console-Beta-Windows.exe ]; then
+            aws s3 cp release-artifacts/Center-Console-Beta-Windows.exe \
+              "s3://${{ steps.terraform_outputs.outputs.web_bucket }}/downloads/Center-Console-Beta-Windows.exe" \
+              --content-type "application/vnd.microsoft.portable-executable"
+          fi
+
+      - name: Invalidate CloudFront cache
+        run: |
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ steps.terraform_outputs.outputs.distribution_id }}" \
+            --paths "/*"
+
+      - name: Print live URL
+        run: echo "Deployed Center Console Beta to ${{ steps.terraform_outputs.outputs.site_url }}"

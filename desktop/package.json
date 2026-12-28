@@ -1,0 +1,55 @@
+{
+  "name": "@centerconsole/desktop",
+  "version": "0.1.0-beta.1",
+  "type": "module",
+  "description": "Center Console Desktop App (Beta) — Free LAN play and Pro remote sessions",
+  "main": "dist/main.js",
+  "scripts": {
+    "bundle-starters": "tsx scripts/bundle_starter_games.ts",
+    "build": "tsc && npm run bundle-starters",
+    "start": "npm run build && electron .",
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
+    "dist:win": "npm run build && electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "@centerconsole/sdk": "file:../sdk",
+    "qrcode": "^1.5.4",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/qrcode": "^1.5.5",
+    "@types/ws": "^8.18.0",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  },
+  "build": {
+    "appId": "app.centerconsole.desktop",
+    "productName": "Center Console Beta",
+    "icon": "assets/icon.png",
+    "protocols": [
+      {
+        "name": "Center Console",
+        "schemes": ["centerconsole"]
+      }
+    ],
+    "files": [
+      "dist/**/*",
+      "renderer/**/*",
+      "assets/**/*",
+      "starter_games/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.games",
+      "target": ["dmg", "zip"],
+      "identity": null
+    },
+    "win": {
+      "target": ["nsis"],
+      "signAndEditExecutable": false
+    }
+  }
+}

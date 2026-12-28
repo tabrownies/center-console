@@ -239,7 +239,9 @@ export interface NinjaStateMessage {
 
 export type ControllerToConsoleMessage =
   | { type: "throw_shuriken"; angle?: number }
-  | { type: "aim_preview"; active: boolean; angle?: number };
+  | { type: "aim_preview"; active: boolean; angle?: number }
+  | { type: "host_start_match" }
+  | { type: "host_return_lobby" };
 
 export type ConsoleToControllerMessage =
   | LobbyStateMessage

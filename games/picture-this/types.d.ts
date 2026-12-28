@@ -62,7 +62,13 @@ export type ControllerToConsoleMessage =
   | { type: "draft_text"; text: string }
   | { type: "submit_text"; text: string }
   | { type: "draft_drawing"; image: string }
-  | { type: "submit_drawing"; image: string };
+  | { type: "submit_drawing"; image: string }
+  | { type: "host_start_match" }
+  | { type: "host_start_first_step" }
+  | { type: "host_advance_step" }
+  | { type: "host_showcase_next" }
+  | { type: "host_showcase_previous" }
+  | { type: "host_return_to_lobby" };
 
 export interface LobbyStateMessage {
   type: "lobby_state";

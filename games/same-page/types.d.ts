@@ -67,10 +67,16 @@ export interface GuessWheelState {
   color: string;
 }
 
+export type SamePageHostAction =
+  | "start_game"
+  | "advance_phase"
+  | "return_to_lobby";
+
 export type ControllerToConsoleMessage =
   | { type: "submit_clue"; clue: string }
   | { type: "draft_guess"; value: number }
-  | { type: "submit_guess"; value: number };
+  | { type: "submit_guess"; value: number }
+  | { type: "host_action"; action: SamePageHostAction };
 
 export interface LobbyStateMessage {
   type: "lobby_state";

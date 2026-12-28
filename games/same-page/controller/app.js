@@ -1,4 +1,5 @@
 import { createControllerClient } from "/sdk/controller.js";
+import { mountMainControllerMenuButton } from "/sdk/controller/main_menu_button.js";
 import { preventMobileZoom } from "/sdk/controller/touch.js";
 import { CONFIG, countWords } from "/console/config.js";
 import { drawWheel, pointToValue } from "/console/wheel.js";
@@ -219,8 +220,22 @@ function showWaiting(title, subtitle = "", players = []) {
   showView("wait");
 }
 
+/** @type {ConsoleToControllerMessage["type"]} */
+let latestMessageType = "lobby_state";
+let lobbyPlayerCount = 0;
+let latestStandingsIsFinal = false;
+
 controller.onMessage((message) => {
   if (!message || typeof message !== "object") return;
+  latestMessageType = message.type;
+  if (message.type === "lobby_state") {
+    lobbyPlayerCount = (message.players ?? []).length;
+  } else if (message.type === "standings") {
+    latestStandingsIsFinal = Boolean(message.isFinal);
+  }
+  if (mainMenuOverlay.style.display === "flex") {
+    renderMainMenuActions();
+  }
 
   if ("name" in message && message.name) {
     playerBadge.textContent = message.name;
@@ -360,4 +375,205 @@ controller.onMessage((message) => {
     scoreDetail.textContent = `${totalFormatted} total points`;
     showView("score");
   }
+});
+
+// ======================== MAIN CONTROLLER MENU ========================
+
+const mainMenuOverlay = document.createElement("div");
+Object.assign(mainMenuOverlay.style, {
+  position: "fixed",
+  inset: "0",
+  zIndex: "9999",
+  background: "rgba(11, 15, 28, 0.82)",
+  display: "none",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: "20px",
+});
+
+const mainMenuCard = document.createElement("div");
+Object.assign(mainMenuCard.style, {
+  width: "100%",
+  maxWidth: "340px",
+  background: "#171e31",
+  color: "#f8fafc",
+  border: "3px solid #facc15",
+  borderRadius: "18px",
+  boxShadow: "0 6px 0 #090d16",
+  padding: "20px",
+  display: "flex",
+  flexDirection: "column",
+  gap: "10px",
+  textAlign: "center",
+});
+
+const mainMenuTitle = document.createElement("h2");
+mainMenuTitle.textContent = "Host Menu";
+Object.assign(mainMenuTitle.style, {
+  fontSize: "1.2rem",
+  fontWeight: "900",
+  textTransform: "uppercase",
+  letterSpacing: "0.04em",
+  color: "#facc15",
+  marginBottom: "4px",
+});
+
+const mainMenuActionsContainer = document.createElement("div");
+Object.assign(mainMenuActionsContainer.style, {
+  display: "flex",
+  flexDirection: "column",
+  gap: "10px",
+});
+
+mainMenuCard.append(mainMenuTitle, mainMenuActionsContainer);
+mainMenuOverlay.append(mainMenuCard);
+document.body.append(mainMenuOverlay);
+
+function closeMainMenu() {
+  mainMenuOverlay.style.display = "none";
+}
+
+/**
+ * @param {string} label
+ * @param {() => void} onClick
+ * @param {{ background?: string; color?: string; disabled?: boolean }} [styleOptions]
+ */
+function createMainMenuButton(label, onClick, styleOptions = {}) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.disabled = Boolean(styleOptions.disabled);
+  Object.assign(button.style, {
+    width: "100%",
+    padding: "12px 16px",
+    borderRadius: "12px",
+    border: "2.5px solid #090d16",
+    boxShadow: "0 3px 0 #090d16",
+    background: styleOptions.background ?? "#334155",
+    color: styleOptions.color ?? "#f8fafc",
+    fontSize: "1rem",
+    fontWeight: "800",
+    cursor: button.disabled ? "not-allowed" : "pointer",
+    opacity: button.disabled ? "0.45" : "1",
+    touchAction: "manipulation",
+  });
+  button.addEventListener("click", () => {
+    controller.vibrate(15);
+    onClick();
+    closeMainMenu();
+  });
+  return button;
+}
+
+function renderMainMenuActions() {
+  mainMenuActionsContainer.innerHTML = "";
+
+  if (latestMessageType === "lobby_state") {
+    mainMenuActionsContainer.append(
+      createMainMenuButton(
+        "Start Game",
+        () => controller.send({ type: "host_action", action: "start_game" }),
+        {
+          background: "#facc15",
+          color: "#0f172a",
+          disabled: lobbyPlayerCount < 3,
+        }
+      )
+    );
+  } else if (latestMessageType === "intro") {
+    mainMenuActionsContainer.append(
+      createMainMenuButton(
+        "Start Round 1",
+        () => controller.send({ type: "host_action", action: "advance_phase" }),
+        { background: "#facc15", color: "#0f172a" }
+      )
+    );
+  } else if (latestMessageType === "write_clue") {
+    mainMenuActionsContainer.append(
+      createMainMenuButton(
+        "Move On",
+        () => controller.send({ type: "host_action", action: "advance_phase" }),
+        { background: "#facc15", color: "#0f172a" }
+      )
+    );
+  } else if (
+    latestMessageType === "guess_clue" ||
+    latestMessageType === "watching_own_clue"
+  ) {
+    mainMenuActionsContainer.append(
+      createMainMenuButton(
+        "Reveal Now",
+        () => controller.send({ type: "host_action", action: "advance_phase" }),
+        { background: "#facc15", color: "#0f172a" }
+      )
+    );
+  } else if (latestMessageType === "reveal_result") {
+    mainMenuActionsContainer.append(
+      createMainMenuButton(
+        "Next Clue",
+        () => controller.send({ type: "host_action", action: "advance_phase" }),
+        { background: "#facc15", color: "#0f172a" }
+      )
+    );
+  } else if (latestMessageType === "standings") {
+    if (latestStandingsIsFinal) {
+      mainMenuActionsContainer.append(
+        createMainMenuButton(
+          "Play Again",
+          () => controller.send({ type: "host_action", action: "return_to_lobby" }),
+          { background: "#facc15", color: "#0f172a" }
+        )
+      );
+    } else {
+      mainMenuActionsContainer.append(
+        createMainMenuButton(
+          "Next Round",
+          () => controller.send({ type: "host_action", action: "advance_phase" }),
+          { background: "#facc15", color: "#0f172a" }
+        )
+      );
+    }
+  }
+
+  if (
+    latestMessageType !== "lobby_state" &&
+    latestMessageType !== "waiting_next_game"
+  ) {
+    mainMenuActionsContainer.append(
+      createMainMenuButton(
+        "Return to Game Lobby",
+        () => controller.send({ type: "host_action", action: "return_to_lobby" }),
+        { background: "#38bdf8", color: "#0f172a" }
+      )
+    );
+  }
+
+  mainMenuActionsContainer.append(
+    createMainMenuButton(
+      "Back to Game Launcher",
+      () => controller.returnToLauncher(),
+      { background: "#ef4444", color: "#ffffff" }
+    ),
+    createMainMenuButton("Close", () => {})
+  );
+}
+
+mainMenuOverlay.addEventListener("click", (event) => {
+  if (event.target === mainMenuOverlay) {
+    closeMainMenu();
+  }
+});
+
+controller.onMainControllerChange((isMainController) => {
+  if (!isMainController) {
+    closeMainMenu();
+  }
+});
+
+mountMainControllerMenuButton({
+  controller,
+  onOpenMenu: () => {
+    renderMainMenuActions();
+    mainMenuOverlay.style.display = "flex";
+  },
 });

@@ -1,4 +1,5 @@
 import { createControllerClient } from "/sdk/controller.js";
+import { mountMainControllerMenuButton } from "/sdk/controller/main_menu_button.js";
 import { preventMobileZoom } from "/sdk/controller/touch.js";
 
 /**
@@ -312,9 +313,185 @@ renameButton.addEventListener("click", () => {
 controllerClient.onMessage((message) => {
   if (message.type === "state") {
     renderState(message);
+    if (mainMenuOverlay.style.display === "flex") {
+      renderMainMenuActions();
+    }
   } else if (message.type === "submission_error") {
     writingError.textContent = message.message;
     submitDefinitionButton.disabled = false;
     controllerClient.vibrate([35, 35, 35]);
   }
+});
+
+// ======================== MAIN CONTROLLER MENU ========================
+
+const mainMenuOverlay = document.createElement("div");
+Object.assign(mainMenuOverlay.style, {
+  position: "fixed",
+  inset: "0",
+  zIndex: "9999",
+  background: "rgba(9, 20, 56, 0.78)",
+  display: "none",
+  alignItems: "center",
+  justifyContent: "center",
+  padding: "20px",
+});
+
+const mainMenuCard = document.createElement("div");
+Object.assign(mainMenuCard.style, {
+  width: "100%",
+  maxWidth: "340px",
+  background: "#ffffff",
+  color: "#091438",
+  border: "3.5px solid #091438",
+  borderRadius: "20px",
+  boxShadow: "0 6px 0 #091438",
+  padding: "20px",
+  display: "flex",
+  flexDirection: "column",
+  gap: "10px",
+  textAlign: "center",
+});
+
+const mainMenuTitle = document.createElement("h2");
+mainMenuTitle.textContent = "Host Menu";
+Object.assign(mainMenuTitle.style, {
+  fontSize: "1.25rem",
+  fontWeight: "950",
+  textTransform: "uppercase",
+  marginBottom: "4px",
+});
+
+const mainMenuActionsContainer = document.createElement("div");
+Object.assign(mainMenuActionsContainer.style, {
+  display: "flex",
+  flexDirection: "column",
+  gap: "10px",
+});
+
+mainMenuCard.append(mainMenuTitle, mainMenuActionsContainer);
+mainMenuOverlay.append(mainMenuCard);
+document.body.append(mainMenuOverlay);
+
+function closeMainMenu() {
+  mainMenuOverlay.style.display = "none";
+}
+
+/**
+ * @param {string} label
+ * @param {() => void} onClick
+ * @param {{ background?: string; color?: string; disabled?: boolean }} [styleOptions]
+ */
+function createMainMenuButton(label, onClick, styleOptions = {}) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.disabled = Boolean(styleOptions.disabled);
+  Object.assign(button.style, {
+    width: "100%",
+    padding: "12px 16px",
+    borderRadius: "14px",
+    border: "3px solid #091438",
+    boxShadow: "0 3px 0 #091438",
+    background: styleOptions.background ?? "#eef5ff",
+    color: styleOptions.color ?? "#091438",
+    fontSize: "1rem",
+    fontWeight: "900",
+    cursor: button.disabled ? "not-allowed" : "pointer",
+    opacity: button.disabled ? "0.45" : "1",
+    touchAction: "manipulation",
+  });
+  button.addEventListener("click", () => {
+    controllerClient.vibrate(15);
+    onClick();
+    closeMainMenu();
+  });
+  return button;
+}
+
+function renderMainMenuActions() {
+  mainMenuActionsContainer.innerHTML = "";
+  const phase = latestState?.phase ?? "lobby";
+  const playerCount = latestState?.playerCount ?? 0;
+
+  if (phase === "lobby") {
+    mainMenuActionsContainer.append(
+      createMainMenuButton(
+        "Start Game",
+        () => controllerClient.send({ type: "host_action", action: "start_game" }),
+        { background: "#ffd43b", disabled: playerCount < 2 }
+      )
+    );
+  } else if (phase === "reading") {
+    mainMenuActionsContainer.append(
+      createMainMenuButton(
+        "Next Definition",
+        () => controllerClient.send({ type: "host_action", action: "advance_reading" }),
+        { background: "#ffd43b" }
+      )
+    );
+  } else if (phase === "revealing") {
+    mainMenuActionsContainer.append(
+      createMainMenuButton(
+        "Next Reveal",
+        () => controllerClient.send({ type: "host_action", action: "advance_reveal" }),
+        { background: "#ffd43b" }
+      )
+    );
+  } else if (phase === "round_summary") {
+    mainMenuActionsContainer.append(
+      createMainMenuButton(
+        "Next Word",
+        () => controllerClient.send({ type: "host_action", action: "next_round" }),
+        { background: "#ffd43b" }
+      )
+    );
+  } else if (phase === "game_over") {
+    mainMenuActionsContainer.append(
+      createMainMenuButton(
+        "Play Again",
+        () => controllerClient.send({ type: "host_action", action: "start_game" }),
+        { background: "#ffd43b" }
+      )
+    );
+  }
+
+  if (phase !== "lobby" && phase !== "room_full") {
+    mainMenuActionsContainer.append(
+      createMainMenuButton(
+        "Return to Game Lobby",
+        () => controllerClient.send({ type: "host_action", action: "return_to_lobby" }),
+        { background: "#38bdf8" }
+      )
+    );
+  }
+
+  mainMenuActionsContainer.append(
+    createMainMenuButton(
+      "Back to Game Launcher",
+      () => controllerClient.returnToLauncher(),
+      { background: "#ff4d6d", color: "#ffffff" }
+    ),
+    createMainMenuButton("Close", () => {})
+  );
+}
+
+mainMenuOverlay.addEventListener("click", (event) => {
+  if (event.target === mainMenuOverlay) {
+    closeMainMenu();
+  }
+});
+
+controllerClient.onMainControllerChange((isMainController) => {
+  if (!isMainController) {
+    closeMainMenu();
+  }
+});
+
+mountMainControllerMenuButton({
+  controller: controllerClient,
+  onOpenMenu: () => {
+    renderMainMenuActions();
+    mainMenuOverlay.style.display = "flex";
+  },
 });

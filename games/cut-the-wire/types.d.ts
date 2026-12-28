@@ -110,7 +110,9 @@ export type ResolutionOutcome =
 
 export type ControllerToConsoleMessage =
   | { type: "hover_wire"; wireId: string }
-  | { type: "cut_wire"; wireId: string };
+  | { type: "cut_wire"; wireId: string }
+  | { type: "host_start_game" }
+  | { type: "host_return_to_lobby" };
 
 export interface LobbyControllerState {
   type: "state";

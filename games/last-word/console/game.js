@@ -123,22 +123,13 @@ let lastLockoutWholeSecond = -1;
 let verdictToastTimer = null;
 
 /**
- * Fetch join URL for the lobby card.
+ * Subscribe to join URL and QR code updates from the SDK.
  */
-async function loadJoinUrl() {
-  try {
-    const response = await fetch("/api/launcher");
-    if (response.ok) {
-      const data = await response.json();
-      if (typeof data.joinUrl === "string") {
-        joinUrlLabel.textContent = data.joinUrl;
-        return;
-      }
-    }
-  } catch {
-    // Ignore transient fetch failure
-  }
-  joinUrlLabel.textContent = window.location.origin;
+function subscribeToJoinInformation() {
+  consoleClient.onJoinInfoChange((joinInformation) => {
+    qrImage.src = joinInformation.qrCodeUrl;
+    joinUrlLabel.textContent = joinInformation.joinUrl ?? window.location.origin;
+  });
 }
 
 /**
@@ -477,6 +468,7 @@ function renderRoundOver() {
   if (!engine) {
     return;
   }
+  consoleClient.setQueuePolicy("open");
 
   const snapshot = engine.getSnapshot();
   // Persist updated round win counts back to sessionPlayers
@@ -718,6 +710,7 @@ function startNewRound() {
     return;
   }
 
+  consoleClient.setQueuePolicy("locked");
   roundCounter += 1;
   const category = promptDeck.next();
   engine = new LastWordEngine({
@@ -740,6 +733,7 @@ function startNewRound() {
 
 function returnToLobby() {
   engine = null;
+  consoleClient.setQueuePolicy("open");
   challengeOverlay.classList.remove("active");
   showScreen("lobby");
   renderLobby();
@@ -880,6 +874,31 @@ consoleClient.onPlayerLeave((playerId) => {
 });
 
 consoleClient.onMessage((playerId, message) => {
+  if (message.type === "host_action") {
+    if (playerId !== consoleClient.getMainControllerId()) {
+      return;
+    }
+    consoleClient.audio.unlock();
+    if (message.action === "start_round") {
+      if (!engine || engine.phase === EnginePhaseValue.ROUND_OVER) {
+        startNewRound();
+      }
+      return;
+    }
+    if (message.action === "new_category") {
+      if (engine) {
+        startNewRound();
+      }
+      return;
+    }
+    if (message.action === "return_to_lobby") {
+      if (engine) {
+        returnToLobby();
+      }
+    }
+    return;
+  }
+
   if (!engine) {
     return;
   }
@@ -970,19 +989,10 @@ muteButton.addEventListener("click", () => {
   consoleClient.audio.toggleMute();
 });
 
-launcherButton.addEventListener("click", async () => {
-  try {
-    await fetch("/api/launcher/select", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ gameId: null }),
-    });
-  } catch {
-    // Fall back to direct navigation
-  }
-  window.location.href = "/console/";
+launcherButton.addEventListener("click", () => {
+  void consoleClient.returnToLobby();
 });
 
-loadJoinUrl();
+subscribeToJoinInformation();
 renderLobby();
 window.requestAnimationFrame(animationLoop);

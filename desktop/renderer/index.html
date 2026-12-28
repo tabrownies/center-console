@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="../assets/icon.png" />
+  <link rel="apple-touch-icon" href="../assets/icon.png" />
+  <title>Center Console — Beta</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: #f5efe2;
+      background-image: radial-gradient(#ddd2bc 1.25px, transparent 1.25px);
+      background-size: 20px 20px;
+      color: #18181b;
+      font-family: "Avenir Next", ui-rounded, system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 28px;
+      background: #fffdf7;
+      border-bottom: 3px solid #18181b;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 16px;
+      background: #e63946;
+      color: #fffdf7;
+      border: 3px solid #18181b;
+      box-shadow: 3px 3px 0 #18181b;
+      border-radius: 12px;
+      font-size: 1.2rem;
+      font-weight: 900;
+      letter-spacing: -0.01em;
+    }
+
+    .beta-badge {
+      font-size: 0.68rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #ffcf56;
+      color: #18181b;
+      border: 2px solid #18181b;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      position: relative;
+      flex-wrap: wrap;
+    }
+
+    .pill-button {
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 900;
+      padding: 7px 15px;
+      border-radius: 999px;
+      background: #f5efe2;
+      color: #18181b;
+      border: 3px solid #18181b;
+      box-shadow: 3px 3px 0 #18181b;
+      cursor: pointer;
+    }
+
+    .pill-button:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0 #18181b;
+    }
+
+    #settings-modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 2500;
+      background: rgba(24, 24, 27, 0.58);
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    #settings-modal-overlay.open {
+      display: flex;
+    }
+
+    .settings-dialog {
+      width: 100%;
+      max-width: 540px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: #fffdf7;
+      border: 3px solid #18181b;
+      box-shadow: 6px 6px 0 #18181b;
+      border-radius: 20px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .settings-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .settings-header h2 {
+      font-size: 1.25rem;
+      font-weight: 900;
+    }
+
+    .settings-section-label {
+      font-size: 0.74rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #57534e;
+    }
+
+    .settings-close-button {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 2.5px solid #18181b;
+      background: #f5efe2;
+      color: #18181b;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .settings-toggle-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 13px 14px;
+      border-radius: 14px;
+      background: #f5efe2;
+      border: 2.5px solid #18181b;
+      cursor: pointer;
+    }
+
+    .settings-card {
+      padding: 13px 14px;
+      border-radius: 14px;
+      background: #f5efe2;
+      border: 2.5px solid #18181b;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .settings-toggle-title {
+      font-size: 0.94rem;
+      font-weight: 900;
+    }
+
+    .settings-toggle-description {
+      font-size: 0.82rem;
+      color: #57534e;
+      margin-top: 3px;
+      line-height: 1.35;
+    }
+
+    .settings-checkbox {
+      width: 22px;
+      height: 22px;
+      margin-top: 2px;
+      accent-color: #e63946;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .settings-installed-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .settings-installed-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #fffdf7;
+      border: 2px solid #18181b;
+      font-size: 0.86rem;
+      font-weight: 800;
+    }
+
+    .settings-small-button {
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 900;
+      padding: 6px 12px;
+      border-radius: 10px;
+      border: 2px solid #18181b;
+      box-shadow: 2px 2px 0 #18181b;
+      background: #ffcf56;
+      color: #18181b;
+      cursor: pointer;
+    }
+
+    .settings-small-button.danger {
+      background: #fecaca;
+      color: #991b1b;
+    }
+
+    .settings-small-button.secondary {
+      background: #fffdf7;
+    }
+
+    .settings-port-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #setting-lan-port {
+      width: 120px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: 2.5px solid #18181b;
+      background: #ffffff;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 0.94rem;
+      font-weight: 900;
+    }
+
+    #advanced-settings-details {
+      border: 2.5px solid #18181b;
+      border-radius: 14px;
+      background: #fffdf7;
+      padding: 10px 12px;
+    }
+
+    #advanced-settings-details summary {
+      font-size: 0.9rem;
+      font-weight: 900;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    #advanced-settings-details summary::-webkit-details-marker {
+      display: none;
+    }
+
+    #advanced-settings-details summary::after {
+      content: "▸";
+      font-size: 0.9rem;
+    }
+
+    #advanced-settings-details[open] summary::after {
+      content: "▾";
+    }
+
+    .advanced-settings-body {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 2px solid #e5dccb;
+    }
+
+    #player-count-badge {
+      font-size: 0.9rem;
+      font-weight: 900;
+      padding: 7px 16px;
+      border-radius: 999px;
+      background: #ffcf56;
+      color: #18181b;
+      border: 3px solid #18181b;
+      box-shadow: 3px 3px 0 #18181b;
+    }
+
+    #menu-toggle-button {
+      width: 44px;
+      height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 12px;
+      background: #f5efe2;
+      color: #18181b;
+      border: 3px solid #18181b;
+      box-shadow: 3px 3px 0 #18181b;
+      cursor: pointer;
+    }
+
+    #menu-toggle-button.open {
+      background: #ffcf56;
+    }
+
+    #menu-toggle-button:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0 #18181b;
+    }
+
+    #menu-drawer {
+      display: none;
+      position: absolute;
+      top: calc(100% + 10px);
+      right: 0;
+      width: 280px;
+      background: #fffdf7;
+      border: 3px solid #18181b;
+      box-shadow: 6px 6px 0 #18181b;
+      border-radius: 18px;
+      padding: 14px;
+      z-index: 1000;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    #menu-drawer.open {
+      display: flex;
+    }
+
+    .menu-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .menu-section + .menu-section {
+      border-top: 2px solid #e5dccb;
+      padding-top: 12px;
+    }
+
+    .menu-label {
+      font-size: 0.72rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #57534e;
+    }
+
+    .menu-item {
+      width: 100%;
+      text-align: left;
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 900;
+      padding: 9px 14px;
+      border-radius: 12px;
+      background: #f5efe2;
+      color: #18181b;
+      border: 2.5px solid #18181b;
+      box-shadow: 2.5px 2.5px 0 #18181b;
+      cursor: pointer;
+    }
+
+    .menu-item.active {
+      background: #ffcf56;
+    }
+
+    .menu-item.primary {
+      background: #e63946;
+      color: #fffdf7;
+    }
+
+    .menu-item:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0 #18181b;
+    }
+
+    .menu-item:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr);
+      gap: 28px;
+      padding: 26px 28px;
+      align-items: start;
+      max-width: 1320px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .join-panel {
+      background: #fffdf7;
+      border: 3px solid #18181b;
+      box-shadow: 5px 5px 0 #18181b;
+      border-radius: 20px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      text-align: center;
+    }
+
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .mode-button {
+      padding: 8px 10px;
+      border-radius: 12px;
+      border: 2.5px solid #18181b;
+      background: #f5efe2;
+      font-weight: 900;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+
+    .mode-button.active {
+      background: #ffcf56;
+      box-shadow: 2px 2px 0 #18181b;
+    }
+
+    #qr-container {
+      width: 196px;
+      height: 196px;
+      background: #ffffff;
+      padding: 10px;
+      border: 3px solid #18181b;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #qr-container svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    #room-code-badge {
+      display: none;
+      font-size: 1.45rem;
+      font-weight: 900;
+      letter-spacing: 0.16em;
+      padding: 6px 16px;
+      border-radius: 12px;
+      background: #fff3c4;
+      border: 3px solid #18181b;
+    }
+
+    #join-url {
+      font-size: 0.84rem;
+      color: #57534e;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-weight: 700;
+      word-break: break-all;
+    }
+
+    .roster-divider {
+      width: 100%;
+      border-top: 2px solid #e5dccb;
+      padding-top: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .roster-label {
+      font-size: 0.78rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #57534e;
+    }
+
+    #roster {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      width: 100%;
+    }
+
+    .pill {
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: #fff3c4;
+      color: #18181b;
+      border: 2.5px solid #18181b;
+      box-shadow: 2px 2px 0 #18181b;
+      font-weight: 800;
+      font-size: 0.86rem;
+    }
+
+    .latency-chip {
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      background: #dcfce7;
+      border: 1.5px solid #18181b;
+    }
+
+    .latency-chip.warn {
+      background: #fed7aa;
+    }
+
+    .latency-chip.bad {
+      background: #fecaca;
+    }
+
+    .action-button {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 2.5px solid #18181b;
+      box-shadow: 3px 3px 0 #18181b;
+      background: #ffcf56;
+      color: #18181b;
+      font-weight: 900;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+
+    .action-button.secondary {
+      background: #f5efe2;
+    }
+
+    .games-section {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .games-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .games-heading h1 {
+      font-size: 1.7rem;
+      font-weight: 900;
+    }
+
+    #games-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 20px;
+    }
+
+    .game-card {
+      background: #fffdf7;
+      border: 3px solid #18181b;
+      box-shadow: 5px 5px 0 #18181b;
+      border-radius: 18px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      width: 100%;
+      padding: 0;
+      color: #18181b;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 110ms ease, box-shadow 110ms ease;
+    }
+
+    .game-card:hover {
+      transform: translate(-2px, -2px);
+      box-shadow: 7px 7px 0 #18181b;
+    }
+
+    .game-card:active {
+      transform: translate(3px, 3px);
+      box-shadow: 2px 2px 0 #18181b;
+    }
+
+    .cartridge-cap {
+      width: 100%;
+      background-color: var(--accent, #38bdf8);
+      background-image: radial-gradient(rgba(24, 24, 27, 0.14) 1.4px, transparent 1.4px);
+      background-size: 9px 9px;
+      border-bottom: 3px solid #18181b;
+      padding: 11px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .cartridge-ridges {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      width: 42px;
+    }
+
+    .cartridge-ridges span {
+      display: block;
+      height: 2.5px;
+      border-radius: 999px;
+      background: rgba(24, 24, 27, 0.42);
+    }
+
+    .players-tag {
+      font-size: 0.76rem;
+      font-weight: 900;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #fffdf7;
+      border: 2px solid #18181b;
+    }
+
+    .cartridge-body {
+      width: 100%;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .game-title {
+      font-size: 1.25rem;
+      font-weight: 900;
+    }
+
+    .game-tagline {
+      font-size: 0.88rem;
+      color: #57534e;
+      line-height: 1.4;
+    }
+
+    .game-footer {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 10px;
+    }
+
+    .ready-tag {
+      font-size: 0.82rem;
+      font-weight: 900;
+      padding: 4px 12px;
+      border-radius: 8px;
+      background: #22c55e;
+      color: #ffffff;
+      border: 2.5px solid #18181b;
+    }
+
+    .need-tag {
+      font-size: 0.82rem;
+      font-weight: 800;
+      padding: 4px 12px;
+      border-radius: 8px;
+      background: #ebe4d5;
+      color: #57534e;
+      border: 2.5px solid #18181b;
+    }
+
+    .latency-warn-tag {
+      margin-right: auto;
+      font-size: 0.74rem;
+      font-weight: 900;
+      padding: 3px 8px;
+      border-radius: 8px;
+      background: #fed7aa;
+      color: #9a3412;
+      border: 2px solid #18181b;
+    }
+
+    .overflow-tag {
+      font-size: 0.74rem;
+      font-weight: 900;
+      padding: 3px 8px;
+      border-radius: 8px;
+      background: #fff3c4;
+      color: #78350f;
+      border: 2px solid #18181b;
+    }
+
+    /* Fullscreen sandboxed game runner */
+    #game-stage {
+      position: fixed;
+      inset: 0;
+      z-index: 500;
+      background-color: #f5efe2;
+      background-image: radial-gradient(#ddd2bc 1.25px, transparent 1.25px);
+      background-size: 20px 20px;
+      opacity: 0;
+      pointer-events: none;
+      visibility: hidden;
+      transition:
+        opacity 280ms cubic-bezier(0.22, 1, 0.36, 1),
+        visibility 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #game-stage.active {
+      opacity: 1;
+      pointer-events: auto;
+      visibility: visible;
+    }
+
+    #game-sandbox-frame {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: transparent;
+      opacity: 0;
+      transform: scale(0.985);
+      transition:
+        opacity 420ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #game-sandbox-frame.ready {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    #game-loading-splash {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      padding: 32px;
+      background-color: #f5efe2;
+      background-image: radial-gradient(#ddd2bc 1.25px, transparent 1.25px);
+      background-size: 20px 20px;
+      opacity: 1;
+      transition:
+        opacity 420ms cubic-bezier(0.22, 1, 0.36, 1),
+        visibility 420ms cubic-bezier(0.22, 1, 0.36, 1);
+      visibility: visible;
+    }
+
+    #game-loading-splash.hidden {
+      opacity: 0;
+      pointer-events: none;
+      visibility: hidden;
+    }
+
+    .splash-card {
+      width: min(440px, 92vw);
+      background: #fffdf7;
+      border: 4px solid #18181b;
+      box-shadow: 8px 8px 0 #18181b;
+      border-radius: 24px;
+      overflow: hidden;
+      text-align: center;
+      transform: scale(0.94) translateY(10px);
+      opacity: 0;
+      transition:
+        transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #game-stage.active .splash-card {
+      transform: scale(1) translateY(0);
+      opacity: 1;
+    }
+
+    #game-loading-splash.hidden .splash-card {
+      transform: scale(1.03);
+      opacity: 0;
+    }
+
+    .splash-cap {
+      background-color: var(--splash-accent, #38bdf8);
+      background-image: radial-gradient(rgba(24, 24, 27, 0.14) 1.5px, transparent 1.5px);
+      background-size: 10px 10px;
+      border-bottom: 4px solid #18181b;
+      padding: 18px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .splash-body {
+      padding: 26px 24px 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    #splash-game-title {
+      font-size: 1.85rem;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+    }
+
+    #splash-game-tagline {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: #57534e;
+      line-height: 1.4;
+    }
+
+    .splash-progress-track {
+      width: 100%;
+      height: 14px;
+      border-radius: 999px;
+      background: #ebe4d5;
+      border: 3px solid #18181b;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .splash-progress-bar {
+      width: 45%;
+      height: 100%;
+      background: #ffcf56;
+      border-right: 3px solid #18181b;
+      border-radius: 999px;
+      animation: splashSlide 1.05s ease-in-out infinite alternate;
+    }
+
+    @keyframes splashSlide {
+      from { transform: translateX(-15%); }
+      to { transform: translateX(135%); }
+    }
+
+    #splash-cancel-button {
+      margin-top: 6px;
+    }
+
+    #status-toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      z-index: 2000;
+      background: #ffcf56;
+      border: 3px solid #18181b;
+      box-shadow: 4px 4px 0 #18181b;
+      border-radius: 14px;
+      padding: 10px 16px;
+      font-weight: 900;
+      font-size: 0.88rem;
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div class="brand">
+      <svg width="24" height="21" viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="2.4"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="6.5" y="3.1" width="5.4" height="2.1" rx="0.8" fill="currentColor" stroke="none" />
+        <rect x="13.4" y="3.1" width="2.8" height="2.1" rx="0.8" fill="currentColor" stroke="none" />
+        <rect x="2" y="5" width="24" height="14" rx="3.8" />
+        <path d="M2.2 9.2H4.2A1.3 1.3 0 0 1 5.5 10.5V13.5A1.3 1.3 0 0 1 4.2 14.8H2.2Z" fill="currentColor" stroke="none" />
+        <path d="M8.8 12h4.2M10.9 9.9v4.2" />
+        <circle cx="18.3" cy="13.4" r="1.45" fill="currentColor" stroke="none" />
+        <circle cx="21.1" cy="10.7" r="1.45" fill="currentColor" stroke="none" />
+      </svg>
+      <span>Center Console</span>
+      <span class="beta-badge">Beta</span>
+    </div>
+
+    <div class="header-right">
+      <div id="player-count-badge">0 players joined</div>
+      <button id="store-external-button" type="button" class="pill-button" hidden style="display:none;">Game Catalog ↗</button>
+      <button id="menu-toggle-button" type="button" aria-label="Open menu" aria-expanded="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"
+          stroke-linecap="round" aria-hidden="true">
+          <line x1="4" y1="6" x2="20" y2="6" />
+          <line x1="4" y1="12" x2="20" y2="12" />
+          <line x1="4" y1="18" x2="20" y2="18" />
+        </svg>
+      </button>
+
+      <div id="menu-drawer" role="menu">
+        <div class="menu-section" id="developer-menu-section" style="display:none;">
+          <div class="menu-label">Developer</div>
+          <button id="sideload-button" type="button" class="menu-item">Sideload Folder</button>
+        </div>
+
+        <div class="menu-section">
+          <div class="menu-label">Connection</div>
+          <div class="mode-switch" hidden style="display:none;">
+            <button id="mode-lan" type="button" class="mode-button active">Free LAN</button>
+            <button id="mode-pro" type="button" class="mode-button">Pro Remote</button>
+          </div>
+          <button id="ping-button" type="button" class="action-button">Ping Controllers</button>
+        </div>
+
+        <div class="menu-section">
+          <div class="menu-label">App</div>
+          <button id="settings-button" type="button" class="menu-item">Settings</button>
+          <button id="bug-button" type="button" class="menu-item">Report Bug</button>
+          <button id="tip-jar-button" type="button" class="menu-item active">Buy the Dev a Pizza ↗</button>
+          <button id="auth-button" type="button" class="menu-item primary" hidden style="display:none;">Sign in with Google</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <aside class="join-panel">
+      <h2 id="join-heading">Scan to Join</h2>
+      <div id="qr-container"></div>
+      <div id="room-code-badge"></div>
+      <div id="join-url"></div>
+      <div class="roster-divider">
+        <div class="roster-label">Players in Room</div>
+        <div id="roster">Waiting for phones…</div>
+      </div>
+    </aside>
+
+    <section class="games-section">
+      <div class="games-heading">
+        <h1 id="section-title">Choose a Game</h1>
+        <span id="games-count"></span>
+      </div>
+      <div id="games-grid"></div>
+    </section>
+  </main>
+
+  <div id="game-stage">
+    <div id="game-loading-splash">
+      <div class="splash-card" id="splash-card">
+        <div class="splash-cap">
+          <div class="cartridge-ridges"><span></span><span></span></div>
+          <span class="players-tag">Loading Game…</span>
+        </div>
+        <div class="splash-body">
+          <div id="splash-game-title">Loading…</div>
+          <div id="splash-game-tagline"></div>
+          <div class="splash-progress-track" aria-hidden="true">
+            <div class="splash-progress-bar"></div>
+          </div>
+          <button id="splash-cancel-button" type="button" class="pill-button">← Back to Games</button>
+        </div>
+      </div>
+    </div>
+    <iframe id="game-sandbox-frame" sandbox="allow-scripts"></iframe>
+  </div>
+
+  <div id="settings-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="settings-dialog">
+      <div class="settings-header">
+        <h2 id="settings-modal-title">Settings</h2>
+        <button id="settings-close-button" type="button" class="settings-close-button" aria-label="Close settings">✕</button>
+      </div>
+
+      <div class="settings-section-label">General</div>
+
+      <label class="settings-toggle-row" for="setting-start-fullscreen">
+        <div>
+          <div class="settings-toggle-title">Start in Fullscreen</div>
+          <div class="settings-toggle-description">Launch Center Console fullscreen for TV play and toggle fullscreen immediately.</div>
+        </div>
+        <input id="setting-start-fullscreen" type="checkbox" class="settings-checkbox" />
+      </label>
+
+      <label class="settings-toggle-row" for="setting-keep-awake">
+        <div>
+          <div class="settings-toggle-title">Keep Display Awake</div>
+          <div class="settings-toggle-description">Prevents the screen saver or display sleep while Center Console is open.</div>
+        </div>
+        <input id="setting-keep-awake" type="checkbox" class="settings-checkbox" />
+      </label>
+
+      <div class="settings-card" hidden style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div>
+            <div class="settings-toggle-title">Manage Installed Games</div>
+            <div class="settings-toggle-description">Downloaded Store games stored in your local library folder.</div>
+          </div>
+          <button id="open-library-folder-button" type="button" class="settings-small-button secondary">Open Library Folder</button>
+        </div>
+        <div id="installed-store-games-list" class="settings-installed-list"></div>
+      </div>
+
+      <div class="settings-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div>
+            <div class="settings-toggle-title">Clear Cache</div>
+            <div class="settings-toggle-description">Clears Electron session cache and any queued offline bug reports.</div>
+          </div>
+          <button id="clear-cache-button" type="button" class="settings-small-button">Clear Cache</button>
+        </div>
+      </div>
+
+      <details id="advanced-settings-details">
+        <summary>Advanced Settings</summary>
+        <div class="advanced-settings-body">
+          <div class="settings-card">
+            <div class="settings-toggle-title">Local LAN Port</div>
+            <div class="settings-port-row">
+              <input id="setting-lan-port" type="number" min="1024" max="65535" value="3000" />
+              <button id="save-lan-port-button" type="button" class="settings-small-button">Save Port</button>
+            </div>
+            <div class="settings-toggle-description">Valid range: 1024–65535. Restart app to apply port change.</div>
+          </div>
+
+          <label class="settings-toggle-row" for="developer-mode-toggle" hidden style="display:none;">
+            <div>
+              <div class="settings-toggle-title">Developer Mode (Show Sideload Folder)</div>
+              <div class="settings-toggle-description">Reveals the Sideload Folder option in the menu so you can test local Center Console game bundles.</div>
+            </div>
+            <input id="developer-mode-toggle" type="checkbox" class="settings-checkbox" />
+          </label>
+
+          <label class="settings-toggle-row" for="setting-auto-reload" hidden style="display:none;">
+            <div>
+              <div class="settings-toggle-title">Auto-Reload Sideloaded Games</div>
+              <div class="settings-toggle-description">Watches the active sideloaded game folder and reloads automatically when you save files.</div>
+            </div>
+            <input id="setting-auto-reload" type="checkbox" class="settings-checkbox" />
+          </label>
+
+          <div class="settings-card" hidden style="display:none;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div>
+                <div class="settings-toggle-title">Inspect Game &amp; Console</div>
+                <div class="settings-toggle-description">Opens a detached DevTools window to inspect your game and console logs.</div>
+              </div>
+              <button id="open-devtools-button" type="button" class="settings-small-button secondary">Open Game DevTools</button>
+            </div>
+          </div>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <div id="status-toast"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+
+</html>

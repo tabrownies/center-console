@@ -40,6 +40,16 @@
     <button id="cut-button" type="button" disabled>Select a wire above, then Cut the Wire</button>
   </section>
 
+  <div id="host-menu-backdrop" role="dialog" aria-modal="true" aria-labelledby="host-menu-title">
+    <div id="host-menu-modal">
+      <div id="host-menu-title">💣 HOST MENU</div>
+      <button id="host-start-button" type="button" class="host-menu-button primary">Arm the Bomb!</button>
+      <button id="host-lobby-button" type="button" class="host-menu-button secondary hidden">Return to Game Lobby</button>
+      <button id="host-launcher-button" type="button" class="host-menu-button danger">Back to Game Launcher</button>
+      <button id="host-close-button" type="button" class="host-menu-button secondary">Close</button>
+    </div>
+  </div>
+
   <script type="module" src="./app.js"></script>
 </body>
 

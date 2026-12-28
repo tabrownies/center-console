@@ -1,6 +1,7 @@
 import { createControllerClient } from "/sdk/controller.js";
 import { preventMobileZoom } from "/sdk/controller/touch.js";
 import { createVirtualJoystick } from "/sdk/controller/components/joystick.js";
+import { mountMainControllerMenuButton } from "/sdk/controller/main_menu_button.js";
 import { MAPS } from "/console/config.js";
 import { drawZenGarden } from "/console/render.js";
 
@@ -195,11 +196,158 @@ window.addEventListener("pointercancel", cancelThrowPad);
 
 /** @type {NinjaStateMessage | null} */
 let latestState = null;
+/** @type {import("../types.js").GamePhase} */
+let currentPhase = "lobby";
+
+/** @returns {HTMLDivElement} */
+function createHostMenuModal() {
+  const backdrop = document.createElement("div");
+  Object.assign(backdrop.style, {
+    position: "fixed",
+    inset: "0",
+    zIndex: "10000",
+    display: "none",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "20px",
+    background: "rgba(5, 46, 22, 0.82)",
+    backdropFilter: "blur(4px)",
+  });
+
+  const panel = document.createElement("div");
+  Object.assign(panel.style, {
+    width: "100%",
+    maxWidth: "320px",
+    background: "#14532d",
+    border: "3px solid #18181b",
+    borderRadius: "16px",
+    boxShadow: "5px 5px 0 #18181b",
+    padding: "18px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "10px",
+    textAlign: "center",
+  });
+
+  const heading = document.createElement("div");
+  heading.textContent = "Host Menu";
+  Object.assign(heading.style, {
+    fontSize: "1.15rem",
+    fontWeight: "900",
+    color: "#fef08a",
+    marginBottom: "4px",
+  });
+
+  const actionContainer = document.createElement("div");
+  Object.assign(actionContainer.style, {
+    display: "flex",
+    flexDirection: "column",
+    gap: "10px",
+  });
+
+  panel.appendChild(heading);
+  panel.appendChild(actionContainer);
+  backdrop.appendChild(panel);
+  document.body.appendChild(backdrop);
+
+  backdrop.addEventListener("click", (event) => {
+    if (event.target === backdrop) {
+      backdrop.style.display = "none";
+    }
+  });
+
+  return backdrop;
+}
+
+const hostMenuBackdrop = createHostMenuModal();
+
+function closeHostMenu() {
+  hostMenuBackdrop.style.display = "none";
+}
+
+/**
+ * @param {string} label
+ * @param {string} background
+ * @param {string} color
+ * @param {() => void} onClick
+ * @returns {HTMLButtonElement}
+ */
+function createHostMenuButton(label, background, color, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  Object.assign(button.style, {
+    width: "100%",
+    padding: "12px 16px",
+    borderRadius: "10px",
+    border: "2.5px solid #18181b",
+    boxShadow: "3px 3px 0 #18181b",
+    background,
+    color,
+    fontSize: "0.98rem",
+    fontWeight: "900",
+    cursor: "pointer",
+    touchAction: "manipulation",
+  });
+  button.addEventListener("click", () => {
+    closeHostMenu();
+    onClick();
+  });
+  return button;
+}
+
+function openHostMenu() {
+  const actionContainer = hostMenuBackdrop.firstElementChild?.lastElementChild;
+  if (!actionContainer) return;
+  actionContainer.innerHTML = "";
+
+  if (currentPhase === "lobby") {
+    actionContainer.appendChild(
+      createHostMenuButton("▶ Start Duel", "#facc15", "#1c1917", () => {
+        controller.send({ type: "host_start_match" });
+      })
+    );
+  } else {
+    if (currentPhase === "match_end") {
+      actionContainer.appendChild(
+        createHostMenuButton("▶ Play Again", "#facc15", "#1c1917", () => {
+          controller.send({ type: "host_start_match" });
+        })
+      );
+    }
+    actionContainer.appendChild(
+      createHostMenuButton("↩ Return to Game Lobby", "#22c55e", "#052e16", () => {
+        controller.send({ type: "host_return_lobby" });
+      })
+    );
+  }
+
+  actionContainer.appendChild(
+    createHostMenuButton("🏠 Back to Game Launcher", "#ef4444", "#ffffff", () => {
+      controller.returnToLauncher();
+    })
+  );
+  actionContainer.appendChild(
+    createHostMenuButton("Close", "#052e16", "#dcfce7", () => {})
+  );
+
+  hostMenuBackdrop.style.display = "flex";
+}
+
+mountMainControllerMenuButton({
+  controller,
+  onOpenMenu: openHostMenu,
+});
+
+controller.onMainControllerChange((isMainController) => {
+  if (!isMainController) closeHostMenu();
+});
 
 controller.onMessage((message) => {
   if (!message || typeof message !== "object") return;
 
   if (message.type === "lobby_state") {
+    currentPhase = "lobby";
     showWaiting(
       "Waiting for host to start...",
       `${(message.players ?? []).length} ninja monkeys ready`,
@@ -209,11 +357,13 @@ controller.onMessage((message) => {
   }
 
   if (message.type === "waiting_next_game") {
+    currentPhase = "playing";
     showWaiting("Duel in progress", "Join when the next match starts!");
     return;
   }
 
   if (message.type === "ninja_state") {
+    currentPhase = message.phase;
     if (message.phase === "match_end") {
       showWaiting(
         message.wins >= message.winsNeeded ? "🏆 GRANDMASTER NINJA!" : "Match Over",

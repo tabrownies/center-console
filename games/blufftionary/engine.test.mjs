@@ -194,12 +194,14 @@ test("enforces 10-player maximum capacity", () => {
   assert.equal(engine.players.length, 10);
 });
 
-test("persistent word deck remembers marked words across sessions, skips unrevealed draws, and auto-resets", () => {
-  /** @type {Map<string, string>} */
+test("persistent word deck remembers marked words across sessions, skips unrevealed draws, and auto-resets", async () => {
+  /** @type {Map<string, unknown>} */
   const store = new Map();
   const fakeStorage = {
-    getItem: (key) => store.get(key) ?? null,
-    setItem: (key, value) => {
+    async get(key) {
+      return store.has(key) ? store.get(key) : null;
+    },
+    async set(key, value) {
       store.set(key, value);
     },
   };
@@ -214,6 +216,7 @@ test("persistent word deck remembers marked words across sessions, skips unrevea
     storage: fakeStorage,
     random: () => 0.1,
   });
+  await firstSessionDeck.load();
 
   // Draw one word and do NOT mark played (simulating backing out mid-round)
   const unrevealed = firstSessionDeck.next();
@@ -226,11 +229,12 @@ test("persistent word deck remembers marked words across sessions, skips unrevea
   firstSessionDeck.markPlayed(unrevealed.word);
   assert.equal(firstSessionDeck.getProgress().playedCount, 2);
 
-  // New session with the same localStorage must draw only the 1 remaining unplayed word
+  // New session with the same persistent storage must draw only the 1 remaining unplayed word
   const secondSessionDeck = createPersistentWordDeck(sampleWords, {
     storage: fakeStorage,
     random: () => 0.1,
   });
+  await secondSessionDeck.load();
   assert.equal(secondSessionDeck.getProgress().playedCount, 2);
   const remainingWord = secondSessionDeck.next();
   assert.notEqual(remainingWord.word, playedOne.word);

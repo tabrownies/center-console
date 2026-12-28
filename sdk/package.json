@@ -17,13 +17,37 @@
       "types": "./dist/console/audio.d.ts",
       "import": "./dist/console/audio.js"
     },
+    "./console/storage": {
+      "types": "./dist/console/storage.d.ts",
+      "import": "./dist/console/storage.js"
+    },
     "./tools/html": {
       "types": "./dist/tools/html.d.ts",
       "import": "./dist/tools/html.js"
     },
+    "./tools/bug_reporter": {
+      "types": "./dist/tools/bug_reporter.d.ts",
+      "import": "./dist/tools/bug_reporter.js"
+    },
+    "./tools/bundle_game": {
+      "types": "./dist/tools/bundle_game.d.ts",
+      "import": "./dist/tools/bundle_game.js"
+    },
+    "./tools/dev_simulator": {
+      "types": "./dist/tools/dev_simulator.d.ts",
+      "import": "./dist/tools/dev_simulator.js"
+    },
     "./controller": {
       "types": "./dist/controller.d.ts",
       "import": "./dist/controller.js"
+    },
+    "./controller/audio": {
+      "types": "./dist/controller/audio.d.ts",
+      "import": "./dist/controller/audio.js"
+    },
+    "./controller/main_menu_button": {
+      "types": "./dist/controller/main_menu_button.d.ts",
+      "import": "./dist/controller/main_menu_button.js"
     },
     "./controller/wake_lock": {
       "types": "./dist/controller/wake_lock.d.ts",
@@ -40,14 +64,21 @@
     "./testing": {
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js"
+    },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "import": "./dist/server/index.js"
     }
   },
   "scripts": {
     "build": "tsc",
     "start": "npm run build && tsx server.ts",
-    "test": "npm run build && tsx --test server/game_catalog.test.ts server/asset_packs.test.ts integration.test.ts"
+    "dev": "npm run build && tsx tools/dev_simulator.ts",
+    "bundle": "npm run build && tsx tools/bundle_game.ts",
+    "test": "npm run build && tsx --test server/game_catalog.test.ts server/asset_packs.test.ts integration.test.ts sdk_features.test.ts"
   },
   "dependencies": {
+    "esbuild": "^0.25.0",
     "express": "^5.3.0",
     "qrcode": "^1.5.4",
     "ws": "^8.18.0"

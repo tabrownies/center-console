@@ -10,8 +10,8 @@ export interface ConsoleAudio {
 }
 
 function readSavedMute(): boolean {
-  if (typeof localStorage === "undefined") return false;
   try {
+    if (typeof localStorage === "undefined") return false;
     return localStorage.getItem(MUTE_STORAGE_KEY) === "1";
   } catch {
     return false;
@@ -19,8 +19,8 @@ function readSavedMute(): boolean {
 }
 
 function writeSavedMute(muted: boolean): void {
-  if (typeof localStorage === "undefined") return;
   try {
+    if (typeof localStorage === "undefined") return;
     localStorage.setItem(MUTE_STORAGE_KEY, muted ? "1" : "0");
   } catch {
     // ignore storage errors

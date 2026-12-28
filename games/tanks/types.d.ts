@@ -302,7 +302,10 @@ export interface EnemyUpdateContext {
 export type ControllerToConsoleMessage =
   | { type: "aim_fire"; angle: number }
   | { type: "quick_fire" }
-  | { type: "snap_aim" };
+  | { type: "snap_aim" }
+  | { type: "host_start_match" }
+  | { type: "host_retry_campaign" }
+  | { type: "host_return_lobby" };
 
 export interface LobbyPlayerSummary {
   name: string;

@@ -246,6 +246,47 @@
         font-size: 0.9rem;
         border-radius: 9px;
       }
+
+      /* Main Controller Retro Menu Modal */
+      #host-menu-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: rgba(13, 11, 23, 0.8);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+      #host-menu-backdrop.open {
+        display: flex;
+      }
+      #host-menu-modal {
+        width: min(320px, 100%);
+        background: #1b1730;
+        border: 2.5px solid #f472b6;
+        border-radius: 16px;
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        text-align: center;
+      }
+      #host-menu-title {
+        font-size: 1.2rem;
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        color: #f472b6;
+      }
+      .host-menu-button.hidden {
+        display: none;
+      }
+      .host-menu-button.danger {
+        background: #7f1d1d;
+        color: #fef2f2;
+        border: 1.5px solid #fca5a5;
+      }
     </style>
   </head>
   <body>
@@ -323,6 +364,27 @@
           <button id="guess-submit" type="submit" disabled>Submit Guess</button>
         </form>
       </section>
+    </div>
+
+    <div id="host-menu-backdrop" role="dialog" aria-modal="true" aria-labelledby="host-menu-title">
+      <div id="host-menu-modal">
+        <div id="host-menu-title">HOST MENU</div>
+        <button id="host-primary-button" type="button" class="host-menu-button">
+          Start Game
+        </button>
+        <button id="host-previous-button" type="button" class="host-menu-button secondary hidden">
+          Previous Page
+        </button>
+        <button id="host-lobby-button" type="button" class="host-menu-button secondary hidden">
+          Return to Game Lobby
+        </button>
+        <button id="host-launcher-button" type="button" class="host-menu-button danger">
+          Back to Game Launcher
+        </button>
+        <button id="host-close-button" type="button" class="host-menu-button secondary">
+          Close
+        </button>
+      </div>
     </div>
 
     <script type="module" src="./app.js"></script>

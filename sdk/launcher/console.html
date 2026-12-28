@@ -4,6 +4,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/favicon.png" />
   <title>Center Console — Choose a Game</title>
   <style>
     * {
@@ -48,6 +50,89 @@
       font-size: 1.25rem;
       font-weight: 900;
       letter-spacing: -0.01em;
+    }
+
+    .beta-badge {
+      font-size: 0.68rem;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #ffcf56;
+      color: #18181b;
+      border: 2px solid #18181b;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header-button {
+      font-size: 0.86rem;
+      font-weight: 900;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: #f5efe2;
+      color: #18181b;
+      border: 3px solid #18181b;
+      box-shadow: 3px 3px 0 #18181b;
+      cursor: pointer;
+    }
+
+    .header-button:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0 #18181b;
+    }
+
+    .ping-button {
+      width: 100%;
+      padding: 9px 14px;
+      border-radius: 12px;
+      border: 2.5px solid #18181b;
+      box-shadow: 3px 3px 0 #18181b;
+      background: #ffcf56;
+      color: #18181b;
+      font-weight: 900;
+      font-size: 0.86rem;
+      cursor: pointer;
+    }
+
+    .ping-button:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+
+    .latency-pill {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 900;
+      background: #dcfce7;
+      border: 1.5px solid #18181b;
+    }
+
+    .latency-pill.warn {
+      background: #fed7aa;
+    }
+
+    .latency-pill.bad {
+      background: #fecaca;
+    }
+
+    .latency-warn-tag {
+      font-size: 0.76rem;
+      font-weight: 900;
+      padding: 3px 9px;
+      border-radius: 8px;
+      background: #fed7aa;
+      color: #9a3412;
+      border: 2px solid #18181b;
+      margin-right: auto;
     }
 
 
@@ -365,22 +450,39 @@
         color: #18181b;
         font-weight: 700;
       }
+
+      .overflow-tag {
+        font-size: 0.74rem;
+        font-weight: 900;
+        padding: 3px 8px;
+        border-radius: 8px;
+        background: #fff3c4;
+        color: #78350f;
+        border: 2px solid #18181b;
+      }
   </style>
 </head>
 
 <body>
   <header>
     <div class="brand">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"
+      <svg width="24" height="21" viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="2.4"
         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <rect x="2" y="6" width="20" height="12" rx="4" />
-        <path d="M6 12h4M8 10v4" />
-        <circle cx="15.5" cy="11" r="1" fill="currentColor" />
-        <circle cx="18" cy="13.5" r="1" fill="currentColor" />
+        <rect x="6.5" y="3.1" width="5.4" height="2.1" rx="0.8" fill="currentColor" stroke="none" />
+        <rect x="13.4" y="3.1" width="2.8" height="2.1" rx="0.8" fill="currentColor" stroke="none" />
+        <rect x="2" y="5" width="24" height="14" rx="3.8" />
+        <path d="M2.2 9.2H4.2A1.3 1.3 0 0 1 5.5 10.5V13.5A1.3 1.3 0 0 1 4.2 14.8H2.2Z" fill="currentColor" stroke="none" />
+        <path d="M8.8 12h4.2M10.9 9.9v4.2" />
+        <circle cx="18.3" cy="13.4" r="1.45" fill="currentColor" stroke="none" />
+        <circle cx="21.1" cy="10.7" r="1.45" fill="currentColor" stroke="none" />
       </svg>
       <span>Center Console</span>
+      <span class="beta-badge">Beta</span>
     </div>
-    <div id="player-count-badge">0 players joined</div>
+    <div class="header-actions">
+      <button id="bug-report-button" type="button" class="header-button">Report Bug</button>
+      <div id="player-count-badge">0 players joined</div>
+    </div>
   </header>
 
   <main>
@@ -393,6 +495,9 @@
         <div id="roster">
           <span class="roster-empty">Waiting for phones...</span>
         </div>
+        <button id="ping-controllers-button" type="button" class="ping-button">
+          Ping Controllers
+        </button>
       </div>
     </aside>
 
@@ -408,6 +513,7 @@
   <script type="module">
     import { createConsoleClient } from "/sdk/console.js";
     import { escapeHtml } from "/sdk/tools/html.js";
+    import { openBugReportModal } from "/sdk/tools/bug_reporter.js";
 
     const consoleClient = createConsoleClient();
     const playerCountBadge = document.getElementById("player-count-badge");
@@ -415,21 +521,43 @@
     const rosterElement = document.getElementById("roster");
     const gamesCountElement = document.getElementById("games-count");
     const gamesGrid = document.getElementById("games-grid");
+    const pingControllersButton = document.getElementById("ping-controllers-button");
+    const bugReportButton = document.getElementById("bug-report-button");
 
     let games = [];
     let roster = [];
+    const latencyByPlayerId = new Map();
+
+    function getHighestMeasuredLatency() {
+      let highest = null;
+      for (const player of roster) {
+        const value = latencyByPlayerId.get(player.playerId);
+        if (typeof value === "number" && (highest === null || value > highest)) {
+          highest = value;
+        }
+      }
+      return highest;
+    }
 
     function renderRoster() {
       const count = roster.length;
       playerCountBadge.textContent = `${count} player${count === 1 ? "" : "s"} joined`;
+      pingControllersButton.disabled = count === 0;
       if (count === 0) {
         rosterElement.innerHTML = `<span class="roster-empty">Waiting for phones...</span>`;
       } else {
         rosterElement.innerHTML = roster
-          .map(
-            (player) =>
-              `<span class="pill">${escapeHtml(player.name)}</span>`
-          )
+          .map((player) => {
+            const latency = latencyByPlayerId.get(player.playerId);
+            let latencyHtml = "";
+            if (latency === null) {
+              latencyHtml = `<span class="latency-pill bad">timeout</span>`;
+            } else if (typeof latency === "number") {
+              const severity = latency > 150 ? "bad" : latency > 75 ? "warn" : "";
+              latencyHtml = `<span class="latency-pill ${severity}">${latency}ms</span>`;
+            }
+            return `<span class="pill">${escapeHtml(player.name)}${latencyHtml}</span>`;
+          })
           .join("");
       }
       renderGames();
@@ -467,6 +595,22 @@
         card.className = "game-card";
         card.style.setProperty("--accent", accent);
         const ready = count >= game.minimumPlayers;
+        const highestLatency = getHighestMeasuredLatency();
+        const hasLatencyWarning =
+          typeof game.maximumLatencyMilliseconds === "number" &&
+          highestLatency !== null &&
+          highestLatency > game.maximumLatencyMilliseconds;
+        const latencyWarningHtml = hasLatencyWarning
+          ? `<span class="latency-warn-tag" title="Measured ${highestLatency}ms > ${game.maximumLatencyMilliseconds}ms limit">High latency (${highestLatency}ms)</span>`
+          : "";
+        const overflowCount =
+          typeof game.maximumPlayers === "number" && count > game.maximumPlayers
+            ? count - game.maximumPlayers
+            : 0;
+        const overflowBadgeHtml =
+          overflowCount > 0
+            ? `<span class="overflow-tag">Max ${game.maximumPlayers} (${overflowCount} wait)</span>`
+            : "";
         card.innerHTML = `
           <div class="cartridge-cap">
             <div class="cartridge-ridges" aria-hidden="true">
@@ -479,6 +623,8 @@
           <div class="game-title">${escapeHtml(game.name)}</div>
           <div class="game-tagline">${escapeHtml(tagline)}</div>
           <div class="game-footer">
+            ${latencyWarningHtml}
+            ${overflowBadgeHtml}
             <span class="${ready ? " ready-tag" : "need-tag"}">
             ${ready ? "Play →" : `Needs ${game.minimumPlayers}+`}
           </span>
@@ -520,6 +666,40 @@
       consoleClient.onPlayerJoin(syncRosterFromSdk);
       consoleClient.onPlayerNameChange(syncRosterFromSdk);
       consoleClient.onPlayerLeave(syncRosterFromSdk);
+      consoleClient.onLatencyResults((results) => {
+        for (const entry of results) {
+          latencyByPlayerId.set(entry.playerId, entry.roundTripMilliseconds);
+        }
+        renderRoster();
+      });
+
+      pingControllersButton.addEventListener("click", async () => {
+        pingControllersButton.disabled = true;
+        pingControllersButton.textContent = "Pinging…";
+        try {
+          const response = await fetch("/api/launcher/ping", { method: "POST" });
+          const data = await response.json();
+          for (const entry of data.results ?? []) {
+            latencyByPlayerId.set(entry.playerId, entry.roundTripMilliseconds);
+          }
+        } finally {
+          pingControllersButton.textContent = "Ping Controllers";
+          renderRoster();
+        }
+      });
+
+      bugReportButton.addEventListener("click", () => {
+        openBugReportModal({
+          defaultRole: "console",
+          defaultTargetType: "platform",
+          defaultSection: "Launcher / Lobby",
+          availableGames: games.map((game) => ({
+            id: game.id,
+            name: game.name,
+            version: game.version,
+          })),
+        });
+      });
   </script>
 </body>
 

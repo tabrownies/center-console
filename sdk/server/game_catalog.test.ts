@@ -130,9 +130,16 @@ test("selectGame updates active game, rejects unknown ids, and returns to launch
     assert.equal(catalog.isLauncherLobbyActive(), false);
     assert.deepEqual(catalog.getActiveGame(), {
       id: "tanks",
+      format: "directory",
       directory: tanksDirectory,
       consoleDirectory: path.join(tanksDirectory, "console"),
       controllerDirectory: path.join(tanksDirectory, "controller"),
+      consoleEntryFile: path.join(tanksDirectory, "console", "index.html"),
+      controllerEntryFile: path.join(
+        tanksDirectory,
+        "controller",
+        "index.html"
+      ),
       assetsDirectory: path.join(tanksDirectory, "assets"),
       metadata: { name: "Tabletop Tanks" },
     });
@@ -170,8 +177,11 @@ test("getLauncherGameSummaries includes launcher metadata and applies player cou
       {
         id: "full",
         name: "Full Game",
+        version: "0.1.0",
+        format: "directory",
         minimumPlayers: 1,
         maximumPlayers: 12,
+        maximumLatencyMilliseconds: undefined,
         launcher: {
           icon: "🎲",
           accent: "#f472b6",
@@ -181,10 +191,48 @@ test("getLauncherGameSummaries includes launcher metadata and applies player cou
       {
         id: "minimal",
         name: "minimal",
+        version: "0.1.0",
+        format: "directory",
         minimumPlayers: 2,
         maximumPlayers: 8,
+        maximumLatencyMilliseconds: undefined,
         launcher: undefined,
       },
     ]);
+  });
+});
+
+test("discovers bundled games and respects excludedGameIds", () => {
+  withTemporaryDirectory((rootDirectory) => {
+    const bundledDirectory = path.join(rootDirectory, "bundled-game");
+    fs.mkdirSync(bundledDirectory, { recursive: true });
+    fs.writeFileSync(
+      path.join(bundledDirectory, "console.html"),
+      "<html></html>"
+    );
+    fs.writeFileSync(
+      path.join(bundledDirectory, "controller.html"),
+      "<html></html>"
+    );
+    fs.writeFileSync(
+      path.join(bundledDirectory, "game.json"),
+      JSON.stringify({
+        name: "Bundled Game",
+        version: "1.2.0",
+        maximumLatencyMilliseconds: 90,
+      })
+    );
+    createGameDirectory(rootDirectory, "match-tap", { name: "Match Tap" });
+
+    const catalog = new GameCatalog(rootDirectory, {
+      excludedGameIds: ["match-tap"],
+    });
+    assert.equal(catalog.games.length, 1);
+    assert.equal(catalog.games[0].id, "bundled-game");
+    assert.equal(catalog.games[0].format, "bundled");
+    assert.equal(
+      catalog.getLauncherGameSummaries()[0].maximumLatencyMilliseconds,
+      90
+    );
   });
 });

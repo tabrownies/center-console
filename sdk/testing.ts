@@ -286,6 +286,11 @@ export async function createMockConsole<TConsoleToControllerMessage = unknown>(
                   return;
                 }
 
+      case "latency_results":
+      case "main_controller":
+      case "return_to_launcher":
+        return;
+
       default: {
                     const unhandledMessage: never = message;
                     void unhandledMessage;

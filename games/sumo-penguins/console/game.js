@@ -333,6 +333,7 @@ function openIntro() {
 
   activePlayerIds = readyIds.slice(0, 8);
   phase = "intro";
+  consoleClient.setQueuePolicy("locked");
   lobbyOverlay.classList.add("hidden");
   endOverlay.classList.add("hidden");
   introOverlay.classList.remove("hidden");
@@ -350,6 +351,7 @@ function openIntro() {
 
 function startRound() {
   if (activePlayerIds.length < 2) return;
+  consoleClient.setQueuePolicy("locked");
 
   if (selectedMapId === "random") {
     const candidates = MAPS.filter((map) => map.id !== lastPlayedMapId);
@@ -591,6 +593,7 @@ function splashPenguin(penguin) {
 /** @param {string | null} winnerId */
 function endMatch(winnerId) {
   phase = "ended";
+  consoleClient.setQueuePolicy("open");
   winnerPlayerId = winnerId;
   timerBadge.classList.add("hidden");
   launchNowButton.style.display = "none";
@@ -723,21 +726,27 @@ function stepPhysics(deltaSeconds) {
 
 // ======================== UI & SDK HANDLERS ========================
 
-startButton.addEventListener("click", openIntro);
-introStartButton.addEventListener("click", startRound);
-rematchButton.addEventListener("click", startRound);
-launchNowButton.addEventListener("click", startLaunchCountdown);
-
-backLobbyButton.addEventListener("click", () => {
+function returnToLobby() {
   audio.stopMusic();
   phase = "lobby";
+  consoleClient.setQueuePolicy("open");
   activePlayerIds = [];
   penguins = [];
+  launchCountdownElement.style.display = "none";
+  timerBadge.classList.add("hidden");
+  launchNowButton.style.display = "none";
+  introOverlay.classList.add("hidden");
   endOverlay.classList.add("hidden");
   lobbyOverlay.classList.remove("hidden");
   updateHudPlayers();
   updateLobbyUI();
-});
+}
+
+startButton.addEventListener("click", openIntro);
+introStartButton.addEventListener("click", startRound);
+rematchButton.addEventListener("click", startRound);
+launchNowButton.addEventListener("click", startLaunchCountdown);
+backLobbyButton.addEventListener("click", returnToLobby);
 
 consoleClient.onPlayerJoin((playerId) => {
   sendPlayerState(playerId);
@@ -764,6 +773,29 @@ consoleClient.onPlayerLeave(() => {
 
 consoleClient.onMessage((playerId, message) => {
   if (!message || typeof message !== "object") return;
+
+  if (playerId === consoleClient.getMainControllerId()) {
+    if (message.type === "host_start_game") {
+      if (phase === "lobby") {
+        openIntro();
+      } else if (phase === "intro") {
+        startRound();
+      }
+      return;
+    }
+    if (message.type === "host_launch_now" && phase === "aiming") {
+      startLaunchCountdown();
+      return;
+    }
+    if (message.type === "host_play_again" && phase === "ended") {
+      startRound();
+      return;
+    }
+    if (message.type === "host_return_lobby" && phase !== "lobby") {
+      returnToLobby();
+      return;
+    }
+  }
 
   if (
     (message.type === "aim_update" || message.type === "lock_in") &&

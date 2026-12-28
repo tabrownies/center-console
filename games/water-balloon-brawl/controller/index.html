@@ -343,6 +343,68 @@
           font-size: 0.84rem;
         }
       }
+
+      /* Main Controller Retro Menu Modal */
+      #host-menu-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: rgba(8, 20, 40, 0.78);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+      #host-menu-backdrop.open {
+        display: flex;
+      }
+      #host-menu-modal {
+        width: min(320px, 100%);
+        background: linear-gradient(180deg, #0c4a6e 0%, #082038 100%);
+        border: 3px solid #f97316;
+        border-radius: 16px;
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        text-align: center;
+      }
+      #host-menu-title {
+        font-family: "Arial Black", Impact, system-ui, sans-serif;
+        font-style: italic;
+        font-size: 1.25rem;
+        color: #fde047;
+        text-shadow: 0 2px 0 #0f172a;
+      }
+      .host-menu-button {
+        width: 100%;
+        padding: 12px 16px;
+        border-radius: 10px;
+        border: 2.5px solid #0f172a;
+        background: linear-gradient(180deg, #fde047, #f97316);
+        color: #0f172a;
+        font-size: 0.98rem;
+        font-weight: 900;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      .host-menu-button.secondary {
+        background: #0f294a;
+        border-color: #38bdf8;
+        color: #f8fafc;
+      }
+      .host-menu-button.danger {
+        background: #7f1d1d;
+        border-color: #fca5a5;
+        color: #fef2f2;
+      }
+      .host-menu-button:disabled {
+        opacity: 0.45;
+      }
+      .host-menu-button.hidden {
+        display: none;
+      }
     </style>
   </head>
   <body>
@@ -391,6 +453,24 @@
         </div>
       </div>
     </section>
+
+    <div id="host-menu-backdrop" role="dialog" aria-modal="true" aria-labelledby="host-menu-title">
+      <div id="host-menu-modal">
+        <div id="host-menu-title">HOST MENU</div>
+        <button id="host-start-button" type="button" class="host-menu-button">
+          Start Brawl
+        </button>
+        <button id="host-lobby-button" type="button" class="host-menu-button secondary hidden">
+          Return to Game Lobby
+        </button>
+        <button id="host-launcher-button" type="button" class="host-menu-button danger">
+          Back to Game Launcher
+        </button>
+        <button id="host-close-button" type="button" class="host-menu-button secondary">
+          Close
+        </button>
+      </div>
+    </div>
 
     <script type="module" src="./app.js"></script>
   </body>

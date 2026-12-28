@@ -415,6 +415,7 @@ function startMatch() {
   winner = null;
   caughtByName = "";
   phase = "headstart";
+  consoleClient.setQueuePolicy("locked");
 
   lobbyOverlay.classList.add("hidden");
   endOverlay.classList.add("hidden");
@@ -435,6 +436,7 @@ function startMatch() {
  */
 function endMatch(matchWinner, catcherName = "") {
   phase = "ended";
+  consoleClient.setQueuePolicy("open");
   winner = matchWinner;
   caughtByName = catcherName;
   topHud.style.display = "none";
@@ -458,13 +460,60 @@ function endMatch(matchWinner, catcherName = "") {
   broadcastControllers();
 }
 
-startButton.addEventListener("click", startMatch);
-restartButton.addEventListener("click", () => {
+function returnToLobby() {
+  audio.stopMusic();
   phase = "lobby";
+  consoleClient.setQueuePolicy("open");
   selectedChickenId = null;
+  chicken = null;
+  cowboys = [];
+  chili = null;
+  gateOpenProgress = 0;
+  chickenMesh.visible = false;
+  chiliMesh.visible = false;
+  clearCowboyMeshes();
+  for (const gate of gateMeshes) {
+    gate.mesh.position.y = gate.height / 2;
+  }
+  topHud.style.display = "none";
+  viewportLabels.innerHTML = "";
+  lastViewportLabelsHtml = "";
+  divH.style.display = "none";
+  divV.style.display = "none";
   endOverlay.classList.add("hidden");
   lobbyOverlay.classList.remove("hidden");
+  syncRendererSize(0);
   updateLobbyUI();
+}
+
+startButton.addEventListener("click", startMatch);
+restartButton.addEventListener("click", returnToLobby);
+
+consoleClient.onMessage((playerId, message) => {
+  if (playerId !== consoleClient.getMainControllerId()) return;
+  if (!message || typeof message !== "object") return;
+
+  if (message.type === "host_random_chicken" && phase === "lobby") {
+    const readyIds = getReadyPlayerIds();
+    if (readyIds.length < 2) return;
+    selectedChickenId = readyIds[Math.floor(Math.random() * readyIds.length)];
+    updateLobbyUI();
+    return;
+  }
+
+  if (message.type === "host_start_match" && phase === "lobby") {
+    const readyIds = getReadyPlayerIds();
+    if (readyIds.length < 2) return;
+    if (!selectedChickenId || !readyIds.includes(selectedChickenId)) {
+      selectedChickenId = readyIds[Math.floor(Math.random() * readyIds.length)];
+    }
+    startMatch();
+    return;
+  }
+
+  if (message.type === "host_return_lobby" && phase !== "lobby") {
+    returnToLobby();
+  }
 });
 
 /**

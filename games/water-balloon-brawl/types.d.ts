@@ -227,7 +227,9 @@ export interface BrawlStateMessage {
 
 export type ControllerToConsoleMessage =
   | { type: "snap_aim" }
-  | { type: "toss_balloon"; angle?: number };
+  | { type: "toss_balloon"; angle?: number }
+  | { type: "host_start_match" }
+  | { type: "host_return_to_lobby" };
 
 export type ConsoleToControllerMessage =
   | LobbyStateMessage

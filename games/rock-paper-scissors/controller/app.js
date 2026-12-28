@@ -1,4 +1,5 @@
 import { createControllerClient } from "/sdk/controller.js";
+import { mountMainControllerMenuButton } from "/sdk/controller/main_menu_button.js";
 import { preventMobileZoom } from "/sdk/controller/touch.js";
 import {
   renderBattleAnimationMarkup,
@@ -34,6 +35,13 @@ const resultHeadline = document.getElementById("result-headline");
 const resultBattleSlot = document.getElementById("result-battle-slot");
 const resultSummary = document.getElementById("result-summary");
 
+const mainMenuModal = document.getElementById("main-menu-modal");
+const mainMenuStartButton = document.getElementById("main-menu-start");
+const mainMenuToggleModeButton = document.getElementById("main-menu-toggle-mode");
+const mainMenuLobbyButton = document.getElementById("main-menu-lobby");
+const mainMenuLauncherButton = document.getElementById("main-menu-launcher");
+const mainMenuCloseButton = document.getElementById("main-menu-close");
+
 // Block pinch/double-click zoom on the document without intercepting `touchstart` on the
 // throw buttons (suppressing `touchstart` cancels synthetic `click` events on iOS/Android).
 preventMobileZoom([], { doubleClick: true });
@@ -41,6 +49,72 @@ preventMobileZoom([], { doubleClick: true });
 let playerName = null;
 let countdownTimer = null;
 let hasLockedCurrentPick = false;
+let currentScreen = "lobby";
+let currentLobbyMode = "vs_computer";
+
+function syncMainMenuButtons() {
+  const isLobby = currentScreen === "lobby";
+  const isChampion = currentScreen === "champion";
+  mainMenuStartButton.classList.toggle("hidden", !isLobby && !isChampion);
+  mainMenuStartButton.textContent = isChampion ? "Play Again" : "Start Showdown";
+  mainMenuToggleModeButton.classList.toggle("hidden", !isLobby);
+  mainMenuToggleModeButton.textContent =
+    currentLobbyMode === "tournament"
+      ? "Mode: Tournament (Switch)"
+      : "Mode: Vs. Computer (Switch)";
+  mainMenuLobbyButton.classList.toggle("hidden", isLobby);
+}
+
+function openMainMenu() {
+  syncMainMenuButtons();
+  mainMenuModal.classList.remove("hidden");
+}
+
+function closeMainMenu() {
+  mainMenuModal.classList.add("hidden");
+}
+
+mountMainControllerMenuButton({
+  controller,
+  onOpenMenu: openMainMenu,
+});
+
+controller.onMainControllerChange((isMainController) => {
+  if (!isMainController) {
+    closeMainMenu();
+  }
+});
+
+mainMenuStartButton.addEventListener("click", () => {
+  controller.send({
+    type: currentScreen === "champion" ? "main_play_again" : "main_start_game",
+  });
+  closeMainMenu();
+});
+
+mainMenuToggleModeButton.addEventListener("click", () => {
+  const nextMode =
+    currentLobbyMode === "tournament" ? "vs_computer" : "tournament";
+  controller.send({ type: "main_set_mode", mode: nextMode });
+});
+
+mainMenuLobbyButton.addEventListener("click", () => {
+  controller.send({ type: "main_return_to_lobby" });
+  closeMainMenu();
+});
+
+mainMenuLauncherButton.addEventListener("click", () => {
+  closeMainMenu();
+  controller.returnToLauncher();
+});
+
+mainMenuCloseButton.addEventListener("click", closeMainMenu);
+
+mainMenuModal.addEventListener("click", (event) => {
+  if (event.target === mainMenuModal) {
+    closeMainMenu();
+  }
+});
 
 function showView(targetView) {
   statusView.classList.toggle("hidden", targetView !== statusView);
@@ -136,6 +210,9 @@ controller.onMessage((message) => {
     case "lobby": {
       clearCountdownTimer();
       hasLockedCurrentPick = false;
+      currentScreen = "lobby";
+      currentLobbyMode = message.mode === "tournament" ? "tournament" : "vs_computer";
+      syncMainMenuButtons();
       document.body.classList.toggle(
         "lizard-spock-active",
         Boolean(message.lizardSpockEnabled)
@@ -158,6 +235,8 @@ controller.onMessage((message) => {
 
     case "pick": {
       hasLockedCurrentPick = false;
+      currentScreen = "playing";
+      syncMainMenuButtons();
       document.body.classList.toggle(
         "lizard-spock-active",
         Boolean(message.lizardSpockEnabled)
@@ -220,6 +299,8 @@ controller.onMessage((message) => {
 
     case "spectator_result": {
       clearCountdownTimer();
+      currentScreen = "playing";
+      syncMainMenuButtons();
       statusBadge.textContent = "CENTER STAGE";
       statusHeadline.textContent = message.headline ?? "SHOWDOWN!";
       statusSubtitle.textContent = message.summary ?? "";
@@ -239,6 +320,8 @@ controller.onMessage((message) => {
 
     case "spectating": {
       clearCountdownTimer();
+      currentScreen = "playing";
+      syncMainMenuButtons();
       statusBadge.textContent = "ARENA LIVE";
       statusHeadline.textContent = message.headline ?? "Watching Arena";
       statusSubtitle.textContent =
@@ -251,6 +334,8 @@ controller.onMessage((message) => {
 
     case "champion": {
       clearCountdownTimer();
+      currentScreen = "champion";
+      syncMainMenuButtons();
       statusBadge.textContent = "ARENA CHAMPION";
       statusHeadline.textContent = message.championName ?? "Champion!";
       statusSubtitle.textContent = message.subtitle ?? "Match complete!";

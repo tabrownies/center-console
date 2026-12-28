@@ -1,4 +1,5 @@
 import { createControllerClient } from "/sdk/controller.js";
+import { mountMainControllerMenuButton } from "/sdk/controller/main_menu_button.js";
 
 /**
  * @typedef {import("../types.js").ControllerToConsoleMessage} ControllerToConsoleMessage
@@ -37,6 +38,76 @@ const pickTimerEl = requireElement("pick-timer");
 const pickTimerBarEl = requireElement("pick-timer-bar");
 const wiresGrid = requireElement("wires-grid");
 const cutButton = /** @type {HTMLButtonElement} */ (requireElement("cut-button"));
+
+const hostMenuBackdrop = requireElement("host-menu-backdrop");
+const hostStartButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-start-button")
+);
+const hostLobbyButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-lobby-button")
+);
+const hostLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-launcher-button")
+);
+const hostCloseButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-close-button")
+);
+
+/** @type {ConsoleToControllerMessage["screen"]} */
+let currentScreen = "lobby";
+let lobbyPlayerCount = 0;
+
+function updateHostMenuButtons() {
+  const isLobby = currentScreen === "lobby";
+  const isEnded = currentScreen === "ended";
+  hostStartButton.classList.toggle("hidden", !isLobby && !isEnded);
+  hostStartButton.textContent = isEnded ? "Play Again!" : "Arm the Bomb!";
+  hostStartButton.disabled = isLobby && lobbyPlayerCount < 2;
+  hostLobbyButton.classList.toggle("hidden", isLobby);
+}
+
+function openHostMenu() {
+  updateHostMenuButtons();
+  hostMenuBackdrop.classList.add("open");
+}
+
+function closeHostMenu() {
+  hostMenuBackdrop.classList.remove("open");
+}
+
+mountMainControllerMenuButton({
+  controller,
+  onOpenMenu: openHostMenu,
+});
+
+controller.onMainControllerChange((isMainController) => {
+  if (!isMainController) {
+    closeHostMenu();
+  }
+});
+
+hostMenuBackdrop.addEventListener("click", (event) => {
+  if (event.target === hostMenuBackdrop) {
+    closeHostMenu();
+  }
+});
+
+hostCloseButton.addEventListener("click", closeHostMenu);
+
+hostStartButton.addEventListener("click", () => {
+  controller.send({ type: "host_start_game" });
+  closeHostMenu();
+});
+
+hostLobbyButton.addEventListener("click", () => {
+  controller.send({ type: "host_return_to_lobby" });
+  closeHostMenu();
+});
+
+hostLauncherButton.addEventListener("click", () => {
+  closeHostMenu();
+  controller.returnToLauncher();
+});
 
 let playerName = "";
 /** @type {PickControllerState | null} */
@@ -193,6 +264,12 @@ cutButton.addEventListener("click", () => {
 
 /** @param {ConsoleToControllerMessage} state */
 function applyState(state) {
+  currentScreen = state.screen;
+  if (state.screen === "lobby") {
+    lobbyPlayerCount = state.playerCount ?? 0;
+  }
+  updateHostMenuButtons();
+
   if (state.name) {
     playerName = state.name;
   }

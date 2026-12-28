@@ -2,6 +2,16 @@
 node_modules/
 dist/
 *.tsbuildinfo
+desktop/starter_games/
+desktop/renderer/bug_reporter.js
+relay/target/
+backend/lambda.zip
+
+# Terraform
+infra/.terraform/
+infra/*.tfstate
+infra/*.tfstate.*
+infra/*.tfvars
 
 # Python
 .venv/

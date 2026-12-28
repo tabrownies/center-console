@@ -820,6 +820,7 @@ function startGame() {
   });
 
   engine = new CutTheWireEngine({ players });
+  consoleClient.setQueuePolicy("locked");
   phase = "playing";
   visualStage = "picking";
   countdownVal = null;
@@ -965,6 +966,7 @@ function runCountdownThenBoom() {
 function finishGame(outcome) {
   clearAllTimers();
   audio.stopMusic();
+  consoleClient.setQueuePolicy("open");
   phase = "ended";
   visualStage = "picking";
   playScreen.classList.remove("shake-mild", "shake-hard", "shake-boom");
@@ -994,6 +996,7 @@ function finishGame(outcome) {
 function returnToLobby() {
   clearAllTimers();
   audio.stopMusic();
+  consoleClient.setQueuePolicy("open");
   engine = null;
   phase = "lobby";
   visualStage = "picking";
@@ -1062,6 +1065,29 @@ consoleClient.onPlayerLeave(() => {
 
 consoleClient.onMessage((playerId, payload) => {
   if (!payload || typeof payload !== "object") return;
+
+  if (payload.type === "host_start_game") {
+    if (playerId !== consoleClient.getMainControllerId()) return;
+    if (phase === "lobby") {
+      startGame();
+    } else if (phase === "ended") {
+      if (getReadyPlayerIds().length >= 2) {
+        startGame();
+      } else {
+        returnToLobby();
+      }
+    }
+    return;
+  }
+
+  if (payload.type === "host_return_to_lobby") {
+    if (playerId !== consoleClient.getMainControllerId()) return;
+    if (phase !== "lobby") {
+      returnToLobby();
+    }
+    return;
+  }
+
   if (phase !== "playing" || !engine) return;
 
   if (payload.type === "hover_wire" && typeof payload.wireId === "string") {

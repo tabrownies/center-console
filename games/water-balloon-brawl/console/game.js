@@ -210,6 +210,7 @@ function startMatch() {
   activePlayerIds = [...readyIds];
   wins = new Map(activePlayerIds.map((id) => [id, 0]));
   roundNumber = 0;
+  consoleClient.setQueuePolicy("locked");
 
   for (const id of consoleClient.getPlayers()) {
     if (!activePlayerIds.includes(id)) {
@@ -521,8 +522,45 @@ consoleClient.onButtonDown((playerId, button) => {
   if (button === "b") character.posing = !character.posing;
 });
 
+function returnToLobby() {
+  audio.stopMusic();
+  consoleClient.setQueuePolicy("open");
+  phase = "lobby";
+  activePlayerIds = [];
+  characters = [];
+  balloons = [];
+  puddles = [];
+  splashes = [];
+  popups = [];
+  hideBanner();
+  arcadeTicker.style.display = "none";
+  endOverlay.classList.add("hidden");
+  lobbyOverlay.classList.remove("hidden");
+  updateLobbyUI();
+}
+
 consoleClient.onMessage((playerId, message) => {
   if (!message || typeof message !== "object") return;
+  if (message.type === "host_start_match") {
+    if (playerId !== consoleClient.getMainControllerId()) return;
+    if (phase === "lobby") {
+      startMatch();
+    } else if (phase === "match_end") {
+      if (getReadyPlayerIds().length >= 2) {
+        startMatch();
+      } else {
+        returnToLobby();
+      }
+    }
+    return;
+  }
+  if (message.type === "host_return_to_lobby") {
+    if (playerId !== consoleClient.getMainControllerId()) return;
+    if (phase !== "lobby") {
+      returnToLobby();
+    }
+    return;
+  }
   if (message.type === "snap_aim") {
     const character = findPlayerCharacter(playerId);
     if (character && character.alive) {
@@ -534,7 +572,7 @@ consoleClient.onMessage((playerId, message) => {
     if (phase !== "playing") return;
     const character = findPlayerCharacter(playerId);
     if (!character || !character.alive) return;
-    if (typeof message.angle === "number") {
+    if (typeof message.angle === "number" && Number.isFinite(message.angle)) {
       character.facing = message.angle;
     }
     throwBalloon(character);
@@ -542,15 +580,7 @@ consoleClient.onMessage((playerId, message) => {
 });
 
 startButton.addEventListener("click", startMatch);
-restartButton.addEventListener("click", () => {
-  audio.stopMusic();
-  phase = "lobby";
-  activePlayerIds = [];
-  characters = [];
-  endOverlay.classList.add("hidden");
-  lobbyOverlay.classList.remove("hidden");
-  updateLobbyUI();
-});
+restartButton.addEventListener("click", returnToLobby);
 
 // ======================== SIMULATION LOOP ========================
 
@@ -596,6 +626,7 @@ function update(deltaSeconds) {
       );
       if (champion) {
         phase = "match_end";
+        consoleClient.setQueuePolicy("open");
         audio.stopMusic();
         hideBanner();
         const championName = consoleClient.getPlayerName(champion) || champion;

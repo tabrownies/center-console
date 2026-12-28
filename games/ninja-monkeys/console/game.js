@@ -256,6 +256,7 @@ function startMatch() {
   activePlayerIds = [...readyIds];
   wins = new Map(activePlayerIds.map((id) => [id, 0]));
   roundNumber = 0;
+  consoleClient.setQueuePolicy("locked");
 
   for (const id of consoleClient.getPlayers()) {
     if (!activePlayerIds.includes(id)) {
@@ -683,8 +684,32 @@ consoleClient.onButtonDown((playerId, button) => {
   if (button === "a") throwShuriken(monkey);
 });
 
+function returnToLobby() {
+  audio.stopMusic();
+  hideBanner();
+  phase = "lobby";
+  consoleClient.setQueuePolicy("open");
+  activePlayerIds = [];
+  monkeys = [];
+  endOverlay.classList.add("hidden");
+  lobbyOverlay.classList.remove("hidden");
+  updateLobbyUI();
+}
+
 consoleClient.onMessage((playerId, payload) => {
   if (!payload || typeof payload !== "object") return;
+
+  if (playerId === consoleClient.getMainControllerId()) {
+    if (payload.type === "host_start_match" && (phase === "lobby" || phase === "match_end")) {
+      startMatch();
+      return;
+    }
+    if (payload.type === "host_return_lobby" && phase !== "lobby") {
+      returnToLobby();
+      return;
+    }
+  }
+
   if (phase !== "playing") return;
   const monkey = monkeys.find((m) => m.playerId === playerId);
   if (!monkey || !monkey.alive) return;
@@ -707,15 +732,7 @@ consoleClient.onMessage((playerId, payload) => {
 });
 
 startButton.addEventListener("click", startMatch);
-restartButton.addEventListener("click", () => {
-  audio.stopMusic();
-  phase = "lobby";
-  activePlayerIds = [];
-  monkeys = [];
-  endOverlay.classList.add("hidden");
-  lobbyOverlay.classList.remove("hidden");
-  updateLobbyUI();
-});
+restartButton.addEventListener("click", returnToLobby);
 
 // ======================== SIMULATION LOOP ========================
 
@@ -796,6 +813,7 @@ function update(deltaSeconds) {
       );
       if (champion) {
         phase = "match_end";
+        consoleClient.setQueuePolicy("open");
         audio.stopMusic();
         hideBanner();
         matchWinnerTitle.textContent = `${consoleClient.getPlayerName(champion)} Wins!`;

@@ -40,6 +40,18 @@ const hub = new SessionHub({
   disconnectGraceMilliseconds,
   isLauncherLobbyActive: () => catalog.isLauncherLobbyActive(),
   getCurrentGameContext: () => catalog.activeGameId,
+  getCurrentGameMaximumPlayers: () =>
+    catalog.getActiveGame()?.metadata.maximumPlayers ?? null,
+  getLauncherGames: () => catalog.getLauncherGameSummaries(),
+  onMainControllerReturnToLauncher: () => {
+    catalog.selectGame(null);
+    hub.reloadAllPlayers(null);
+  },
+  onSelectGame: (gameId) => {
+    if (catalog.selectGame(gameId)) {
+      hub.reloadAllPlayers(catalog.activeGameId);
+    }
+  },
 });
 
 const server = createHttpServer({

@@ -1,4 +1,5 @@
 import { createControllerClient } from "/sdk/controller.js";
+import { mountMainControllerMenuButton } from "/sdk/controller/main_menu_button.js";
 import { preventMobileZoom } from "/sdk/controller/touch.js";
 import { CONFIG, DRAW_COLORS, STARTER_PROMPTS } from "/console/config.js";
 
@@ -9,6 +10,7 @@ import { CONFIG, DRAW_COLORS, STARTER_PROMPTS } from "/console/config.js";
  * @typedef {import("../types.js").ControllerView} ControllerView
  * @typedef {import("../types.js").DrawingPoint} DrawingPoint
  * @typedef {import("../types.js").DrawingStroke} DrawingStroke
+ * @typedef {import("../types.js").GamePhase} GamePhase
  * @typedef {import("../types.js").LobbyPlayerSummary} LobbyPlayerSummary
  */
 
@@ -56,6 +58,104 @@ const guessImage = /** @type {HTMLImageElement} */ (requireElement("guess-image"
 const guessForm = /** @type {HTMLFormElement} */ (requireElement("guess-form"));
 const guessInput = /** @type {HTMLInputElement} */ (requireElement("guess-input"));
 const guessSubmitButton = /** @type {HTMLButtonElement} */ (requireElement("guess-submit"));
+
+const hostMenuBackdrop = requireElement("host-menu-backdrop");
+const hostPrimaryButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-primary-button")
+);
+const hostPreviousButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-previous-button")
+);
+const hostLobbyButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-lobby-button")
+);
+const hostLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-launcher-button")
+);
+const hostCloseButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-close-button")
+);
+
+/** @type {GamePhase} */
+let currentPhase = "lobby";
+let lobbyPlayerCount = 0;
+
+function updateHostMenuButtons() {
+  hostPreviousButton.classList.toggle("hidden", currentPhase !== "showcase");
+  hostLobbyButton.classList.toggle("hidden", currentPhase === "lobby");
+  hostPrimaryButton.classList.remove("hidden");
+
+  if (currentPhase === "lobby") {
+    hostPrimaryButton.textContent = "Start Game";
+    hostPrimaryButton.disabled = lobbyPlayerCount < 3;
+  } else if (currentPhase === "intro") {
+    hostPrimaryButton.textContent = "Let's Go!";
+    hostPrimaryButton.disabled = false;
+  } else if (currentPhase === "step") {
+    hostPrimaryButton.textContent = "Move On (Skip Step)";
+    hostPrimaryButton.disabled = false;
+  } else {
+    hostPrimaryButton.textContent = "Next Page →";
+    hostPrimaryButton.disabled = false;
+  }
+}
+
+function openHostMenu() {
+  updateHostMenuButtons();
+  hostMenuBackdrop.classList.add("open");
+}
+
+function closeHostMenu() {
+  hostMenuBackdrop.classList.remove("open");
+}
+
+mountMainControllerMenuButton({
+  controller,
+  onOpenMenu: openHostMenu,
+});
+
+controller.onMainControllerChange((isMainController) => {
+  if (!isMainController) {
+    closeHostMenu();
+  }
+});
+
+hostMenuBackdrop.addEventListener("click", (event) => {
+  if (event.target === hostMenuBackdrop) {
+    closeHostMenu();
+  }
+});
+
+hostCloseButton.addEventListener("click", closeHostMenu);
+
+hostPrimaryButton.addEventListener("click", () => {
+  if (currentPhase === "lobby") {
+    controller.send({ type: "host_start_match" });
+    closeHostMenu();
+  } else if (currentPhase === "intro") {
+    controller.send({ type: "host_start_first_step" });
+    closeHostMenu();
+  } else if (currentPhase === "step") {
+    controller.send({ type: "host_advance_step" });
+    closeHostMenu();
+  } else {
+    controller.send({ type: "host_showcase_next" });
+  }
+});
+
+hostPreviousButton.addEventListener("click", () => {
+  controller.send({ type: "host_showcase_previous" });
+});
+
+hostLobbyButton.addEventListener("click", () => {
+  controller.send({ type: "host_return_to_lobby" });
+  closeHostMenu();
+});
+
+hostLauncherButton.addEventListener("click", () => {
+  closeHostMenu();
+  controller.returnToLauncher();
+});
 
 /** @type {Record<ControllerView, HTMLElement>} */
 const views = {
@@ -425,16 +525,21 @@ controller.onMessage((message) => {
   }
 
   if (message.type === "lobby_state") {
+    currentPhase = "lobby";
+    lobbyPlayerCount = (message.players ?? []).length;
+    updateHostMenuButtons();
     setTimerDisplay(null);
     showWaiting(
       "Waiting for host to start...",
-      `${(message.players ?? []).length} players ready`,
+      `${lobbyPlayerCount} players ready`,
       message.players ?? []
     );
     return;
   }
 
   if (message.type === "waiting_next_game") {
+    currentPhase = "step";
+    updateHostMenuButtons();
     setTimerDisplay(null);
     showWaiting(
       "Game in progress",
@@ -444,12 +549,16 @@ controller.onMessage((message) => {
   }
 
   if (message.type === "intro") {
+    currentPhase = "intro";
+    updateHostMenuButtons();
     setTimerDisplay(null);
     showWaiting("Look at the TV!", "Quick rules before we start drawing");
     return;
   }
 
   if (message.type === "step_prompt") {
+    currentPhase = "step";
+    updateHostMenuButtons();
     setTimerDisplay(message.secondsLeft);
     promptLocked = Boolean(message.submitted);
     if (promptLocked) {
@@ -463,6 +572,8 @@ controller.onMessage((message) => {
   }
 
   if (message.type === "step_draw") {
+    currentPhase = "step";
+    updateHostMenuButtons();
     setTimerDisplay(message.secondsLeft);
     drawingLocked = Boolean(message.submitted);
     if (drawingLocked) {
@@ -487,6 +598,8 @@ controller.onMessage((message) => {
   }
 
   if (message.type === "step_guess") {
+    currentPhase = "step";
+    updateHostMenuButtons();
     setTimerDisplay(message.secondsLeft);
     guessLocked = Boolean(message.submitted);
     if (guessLocked) {
@@ -501,6 +614,8 @@ controller.onMessage((message) => {
   }
 
   if (message.type === "showcase") {
+    currentPhase = "showcase";
+    updateHostMenuButtons();
     setTimerDisplay(null);
     showWaiting(
       "Look at the TV!",

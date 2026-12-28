@@ -1,5 +1,6 @@
 import { createControllerClient } from "/sdk/controller.js";
 import { createVirtualJoystick } from "/sdk/controller/components/joystick.js";
+import { mountMainControllerMenuButton } from "/sdk/controller/main_menu_button.js";
 import { preventMobileZoom } from "/sdk/controller/touch.js";
 import { getMap } from "/console/config.js";
 import { drawArena } from "/console/render.js";
@@ -76,6 +77,81 @@ leaveLobbyButton.addEventListener("click", () => {
 const winnerOverlay = requireElement("winner-overlay");
 const winnerTitle = requireElement("winner-title");
 const winnerSubtitle = requireElement("winner-subtitle");
+const mainMenuModal = requireElement("main-menu-modal");
+const mainMenuStartButton = /** @type {HTMLButtonElement} */ (
+  requireElement("main-menu-start")
+);
+const mainMenuRandomGhostButton = /** @type {HTMLButtonElement} */ (
+  requireElement("main-menu-random-ghost")
+);
+const mainMenuLobbyButton = /** @type {HTMLButtonElement} */ (
+  requireElement("main-menu-lobby")
+);
+const mainMenuLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("main-menu-launcher")
+);
+const mainMenuCloseButton = /** @type {HTMLButtonElement} */ (
+  requireElement("main-menu-close")
+);
+
+/** @type {import("../types.js").GamePhase} */
+let currentPhase = "lobby";
+
+function syncMainMenuButtons() {
+  const isLobby = currentPhase === "lobby";
+  const isEnded = currentPhase === "ended";
+  mainMenuStartButton.classList.toggle("hidden", !isLobby && !isEnded);
+  mainMenuStartButton.textContent = isEnded ? "Play Again" : "Start Game";
+  mainMenuRandomGhostButton.classList.toggle("hidden", !isLobby);
+  mainMenuLobbyButton.classList.toggle("hidden", isLobby);
+}
+
+function openMainMenu() {
+  syncMainMenuButtons();
+  mainMenuModal.classList.remove("hidden");
+}
+
+function closeMainMenu() {
+  mainMenuModal.classList.add("hidden");
+}
+
+mountMainControllerMenuButton({
+  controller,
+  onOpenMenu: openMainMenu,
+});
+
+controller.onMainControllerChange((isMainController) => {
+  if (!isMainController) {
+    closeMainMenu();
+  }
+});
+
+mainMenuStartButton.addEventListener("click", () => {
+  controller.send({ type: "main_start_game" });
+  closeMainMenu();
+});
+
+mainMenuRandomGhostButton.addEventListener("click", () => {
+  controller.send({ type: "main_random_ghost" });
+});
+
+mainMenuLobbyButton.addEventListener("click", () => {
+  controller.send({ type: "main_return_to_lobby" });
+  closeMainMenu();
+});
+
+mainMenuLauncherButton.addEventListener("click", () => {
+  closeMainMenu();
+  controller.returnToLauncher();
+});
+
+mainMenuCloseButton.addEventListener("click", closeMainMenu);
+
+mainMenuModal.addEventListener("click", (event) => {
+  if (event.target === mainMenuModal) {
+    closeMainMenu();
+  }
+});
 
 controller.onNameChange((name) => {
   playerIdLabel.textContent = name || "";
@@ -105,6 +181,8 @@ if (fullscreenButton && document.documentElement?.requestFullscreen) {
 // Receive state updates from Console
 controller.onMessage((message) => {
   if (message.type === "lobby_state") {
+    currentPhase = "lobby";
+    syncMainMenuButtons();
     lobbyWait.style.display = "flex";
     setWaitingUI(true);
     resetToWaiting("Lobby");
@@ -118,12 +196,16 @@ controller.onMessage((message) => {
   }
 
   if (message.type === "resume_game") {
+    currentPhase = "playing";
+    syncMainMenuButtons();
     lobbyWait.style.display = "none";
     setWaitingUI(false);
     return;
   }
 
   if (message.type === "waiting_next_game") {
+    currentPhase = "playing";
+    syncMainMenuButtons();
     lobbyWait.style.display = "flex";
     setWaitingUI(true);
     lobbyPlayersElement.innerHTML = "";
@@ -131,6 +213,8 @@ controller.onMessage((message) => {
     return;
   }
 
+  currentPhase = message.phase;
+  syncMainMenuButtons();
   lobbyWait.style.display = "none";
   setWaitingUI(false);
   if (message.countdown > 0) {

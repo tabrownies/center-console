@@ -272,6 +272,7 @@ function startMatch() {
   }
 
   audio.unlock();
+  consoleClient.setQueuePolicy("locked");
   phase = "intro";
   phaseTimer = 0;
   phaseBadge.textContent = "How to Play";
@@ -479,6 +480,19 @@ function renderShowcase() {
   }
 }
 
+function returnToLobby() {
+  audio.stopMusic();
+  consoleClient.setQueuePolicy("open");
+  phase = "lobby";
+  phaseTimer = 0;
+  activePlayerIds = [];
+  books = [];
+  stepSubmissions = new Map();
+  timerBadge.classList.add("hidden");
+  showScreen("lobby");
+  updateLobbyUI();
+}
+
 function advanceShowcase() {
   if (phase !== "showcase") return;
   const book = books[showcaseBookIndex];
@@ -493,12 +507,7 @@ function advanceShowcase() {
     renderShowcase();
     broadcastActiveStates();
   } else {
-    // Return to Lobby for Play Again
-    phase = "lobby";
-    activePlayerIds = [];
-    books = [];
-    showScreen("lobby");
-    updateLobbyUI();
+    returnToLobby();
   }
 }
 
@@ -565,6 +574,54 @@ consoleClient.onPlayerLeave(() => {
 
 consoleClient.onMessage((playerId, message) => {
   if (!message || typeof message !== "object") return;
+
+  if (message.type === "host_start_match") {
+    if (playerId !== consoleClient.getMainControllerId()) return;
+    if (phase === "lobby") {
+      startMatch();
+    }
+    return;
+  }
+
+  if (message.type === "host_start_first_step") {
+    if (playerId !== consoleClient.getMainControllerId()) return;
+    if (phase === "intro") {
+      startStep(0);
+    }
+    return;
+  }
+
+  if (message.type === "host_advance_step") {
+    if (playerId !== consoleClient.getMainControllerId()) return;
+    if (phase === "step") {
+      commitStepAndAdvance();
+    }
+    return;
+  }
+
+  if (message.type === "host_showcase_next") {
+    if (playerId !== consoleClient.getMainControllerId()) return;
+    if (phase === "showcase") {
+      advanceShowcase();
+    }
+    return;
+  }
+
+  if (message.type === "host_showcase_previous") {
+    if (playerId !== consoleClient.getMainControllerId()) return;
+    if (phase === "showcase") {
+      rewindShowcase();
+    }
+    return;
+  }
+
+  if (message.type === "host_return_to_lobby") {
+    if (playerId !== consoleClient.getMainControllerId()) return;
+    if (phase !== "lobby") {
+      returnToLobby();
+    }
+    return;
+  }
 
   if (phase !== "step" || !activePlayerIds.includes(playerId)) return;
 

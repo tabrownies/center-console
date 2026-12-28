@@ -342,6 +342,7 @@ function startMatch() {
   const readyIds = getReadyPlayerIds();
   if (readyIds.length < 3) return;
 
+  consoleClient.setQueuePolicy("locked");
   activePlayerIds = [...readyIds];
   scores = new Map(activePlayerIds.map((id) => [id, 0]));
   spectrumDeck = shuffle(SPECTRUM_PAIRS);
@@ -544,6 +545,7 @@ function advanceAfterReveal() {
 function showStandings(isFinal) {
   phase = isFinal ? "final" : "round_scores";
   if (isFinal) {
+    consoleClient.setQueuePolicy("open");
     phaseTimer = 0;
     timerBadge.classList.add("hidden");
   } else {
@@ -613,16 +615,25 @@ wheelActionButton.addEventListener("click", () => {
   }
 });
 
+function returnToLobby() {
+  audio.stopMusic();
+  consoleClient.setQueuePolicy("open");
+  phase = "lobby";
+  phaseTimer = 0;
+  activePlayerIds = [];
+  roundEntries = [];
+  currentGuesses = new Map();
+  lastTurnResult = null;
+  timerBadge.classList.add("hidden");
+  showScreen("lobby");
+  updateLobbyUI();
+}
+
 scoresNextButton.addEventListener("click", () => {
   if (phase === "round_scores") {
     startNextRound();
   } else if (phase === "final") {
-    audio.stopMusic();
-    phase = "lobby";
-    activePlayerIds = [];
-    roundEntries = [];
-    showScreen("lobby");
-    updateLobbyUI();
+    returnToLobby();
   }
 });
 
@@ -653,6 +664,40 @@ consoleClient.onPlayerLeave(() => {
 
 consoleClient.onMessage((playerId, message) => {
   if (!message || typeof message !== "object") return;
+
+  if (message.type === "host_action") {
+    if (playerId !== consoleClient.getMainControllerId()) {
+      return;
+    }
+    if (message.action === "start_game") {
+      if (phase === "lobby") {
+        startMatch();
+      } else if (phase === "final") {
+        returnToLobby();
+      }
+      return;
+    }
+    if (message.action === "return_to_lobby") {
+      if (phase !== "lobby") {
+        returnToLobby();
+      }
+      return;
+    }
+    if (message.action === "advance_phase") {
+      if (phase === "intro") {
+        startNextRound();
+      } else if (phase === "write") {
+        finishWritePhase();
+      } else if (phase === "guess") {
+        startReveal();
+      } else if (phase === "reveal") {
+        advanceAfterReveal();
+      } else if (phase === "round_scores") {
+        startNextRound();
+      }
+    }
+    return;
+  }
 
   if (
     message.type === "submit_clue" &&

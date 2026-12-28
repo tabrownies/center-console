@@ -86,9 +86,17 @@ export interface EngineSnapshot {
   winnerIds: string[];
 }
 
+export type BlufftionaryHostAction =
+  | "start_game"
+  | "next_round"
+  | "advance_reading"
+  | "advance_reveal"
+  | "return_to_lobby";
+
 export type ControllerToConsoleMessage =
   | { type: "submit_definition"; definition: string }
-  | { type: "lock_vote"; optionId: string };
+  | { type: "lock_vote"; optionId: string }
+  | { type: "host_action"; action: BlufftionaryHostAction };
 
 export type ConsoleToControllerMessage =
   | {

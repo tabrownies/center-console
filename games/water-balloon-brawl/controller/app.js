@@ -1,4 +1,5 @@
 import { createControllerClient } from "/sdk/controller.js";
+import { mountMainControllerMenuButton } from "/sdk/controller/main_menu_button.js";
 import { preventMobileZoom } from "/sdk/controller/touch.js";
 import { createVirtualJoystick } from "/sdk/controller/components/joystick.js";
 import { MAPS } from "/console/config.js";
@@ -9,6 +10,7 @@ import { drawPoolArena } from "/console/render.js";
  * @typedef {import("../types.js").BrawlStateMessage} BrawlStateMessage
  * @typedef {import("../types.js").ConsoleToControllerMessage} ConsoleToControllerMessage
  * @typedef {import("../types.js").ControllerToConsoleMessage} ControllerToConsoleMessage
+ * @typedef {import("../types.js").GamePhase} GamePhase
  * @typedef {import("../types.js").LobbyPlayer} LobbyPlayer
  */
 
@@ -52,6 +54,75 @@ const moveKnob = requireElement("move-knob");
 const tossPad = requireElement("toss-pad");
 const tossKnob = requireElement("toss-knob");
 const poseButton = requireElement("pose-button");
+const hostMenuBackdrop = requireElement("host-menu-backdrop");
+const hostStartButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-start-button")
+);
+const hostLobbyButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-lobby-button")
+);
+const hostLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-launcher-button")
+);
+const hostCloseButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-close-button")
+);
+
+/** @type {GamePhase} */
+let currentPhase = "lobby";
+let lobbyPlayerCount = 0;
+
+function updateHostMenuButtons() {
+  const isLobby = currentPhase === "lobby";
+  const isMatchEnd = currentPhase === "match_end";
+  hostStartButton.classList.toggle("hidden", !isLobby && !isMatchEnd);
+  hostStartButton.textContent = isMatchEnd ? "Play Again" : "Start Brawl";
+  hostStartButton.disabled = isLobby && lobbyPlayerCount < 2;
+  hostLobbyButton.classList.toggle("hidden", isLobby);
+}
+
+function openHostMenu() {
+  updateHostMenuButtons();
+  hostMenuBackdrop.classList.add("open");
+}
+
+function closeHostMenu() {
+  hostMenuBackdrop.classList.remove("open");
+}
+
+mountMainControllerMenuButton({
+  controller,
+  onOpenMenu: openHostMenu,
+});
+
+controller.onMainControllerChange((isMainController) => {
+  if (!isMainController) {
+    closeHostMenu();
+  }
+});
+
+hostMenuBackdrop.addEventListener("click", (event) => {
+  if (event.target === hostMenuBackdrop) {
+    closeHostMenu();
+  }
+});
+
+hostCloseButton.addEventListener("click", closeHostMenu);
+
+hostStartButton.addEventListener("click", () => {
+  controller.send({ type: "host_start_match" });
+  closeHostMenu();
+});
+
+hostLobbyButton.addEventListener("click", () => {
+  controller.send({ type: "host_return_to_lobby" });
+  closeHostMenu();
+});
+
+hostLauncherButton.addEventListener("click", () => {
+  closeHostMenu();
+  controller.returnToLauncher();
+});
 
 /** @param {"wait" | "pad"} name */
 function showScreen(name) {
@@ -223,20 +294,27 @@ controller.onMessage((message) => {
   if (!message || typeof message !== "object") return;
 
   if (message.type === "lobby_state") {
+    currentPhase = "lobby";
+    lobbyPlayerCount = (message.players ?? []).length;
+    updateHostMenuButtons();
     showWaiting(
       "Waiting for host to start...",
-      `${(message.players ?? []).length} players on deck`,
+      `${lobbyPlayerCount} players on deck`,
       message.players ?? []
     );
     return;
   }
 
   if (message.type === "waiting_next_game") {
+    currentPhase = "playing";
+    updateHostMenuButtons();
     showWaiting("Brawl in progress", "Jump in when the next match starts!");
     return;
   }
 
   if (message.type === "brawl_state") {
+    currentPhase = message.phase;
+    updateHostMenuButtons();
     if (message.phase === "match_end") {
       showWaiting(
         message.wins >= message.winsNeeded ? "🏆 POOLSIDE CHAMPION!" : "Match Over",

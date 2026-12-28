@@ -116,7 +116,11 @@ export interface LobbyPlayer {
 
 export type ControllerToConsoleMessage =
   | { type: "aim_update"; aims: Record<string, AimVector> }
-  | { type: "lock_in"; aims: Record<string, AimVector> };
+  | { type: "lock_in"; aims: Record<string, AimVector> }
+  | { type: "host_start_game" }
+  | { type: "host_launch_now" }
+  | { type: "host_play_again" }
+  | { type: "host_return_lobby" };
 
 export interface LobbyStateControllerMessage {
   type: "lobby_state";

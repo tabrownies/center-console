@@ -1,6 +1,7 @@
 import * as THREE from "/console/lib/three.module.js";
 import { createControllerClient } from "/sdk/controller.js";
 import { createVirtualJoystick } from "/sdk/controller/components/joystick.js";
+import { mountMainControllerMenuButton } from "/sdk/controller/main_menu_button.js";
 import { preventMobileZoom } from "/sdk/controller/touch.js";
 import { getMapById } from "/console/config.js";
 import {
@@ -343,10 +344,156 @@ function formatClock(totalSeconds) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+/** @type {"lobby" | import("../types.js").GamePhase} */
+let currentPhase = "lobby";
+
+/** @returns {HTMLDivElement} */
+function createHostMenuModal() {
+  const backdrop = document.createElement("div");
+  Object.assign(backdrop.style, {
+    position: "fixed",
+    inset: "0",
+    zIndex: "10000",
+    display: "none",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "20px",
+    background: "rgba(15, 23, 42, 0.78)",
+    backdropFilter: "blur(4px)",
+  });
+
+  const panel = document.createElement("div");
+  Object.assign(panel.style, {
+    width: "100%",
+    maxWidth: "320px",
+    background: "#1e293b",
+    border: "3px solid #18181b",
+    borderRadius: "16px",
+    boxShadow: "5px 5px 0 #18181b",
+    padding: "18px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "10px",
+    textAlign: "center",
+  });
+
+  const heading = document.createElement("div");
+  heading.textContent = "Host Menu";
+  Object.assign(heading.style, {
+    fontSize: "1.15rem",
+    fontWeight: "900",
+    color: "#fde047",
+    marginBottom: "4px",
+  });
+
+  const actionContainer = document.createElement("div");
+  Object.assign(actionContainer.style, {
+    display: "flex",
+    flexDirection: "column",
+    gap: "10px",
+  });
+
+  panel.appendChild(heading);
+  panel.appendChild(actionContainer);
+  backdrop.appendChild(panel);
+  document.body.appendChild(backdrop);
+
+  backdrop.addEventListener("click", (event) => {
+    if (event.target === backdrop) {
+      backdrop.style.display = "none";
+    }
+  });
+
+  return backdrop;
+}
+
+const hostMenuBackdrop = createHostMenuModal();
+
+function closeHostMenu() {
+  hostMenuBackdrop.style.display = "none";
+}
+
+/**
+ * @param {string} label
+ * @param {string} background
+ * @param {string} color
+ * @param {() => void} onClick
+ * @returns {HTMLButtonElement}
+ */
+function createHostMenuButton(label, background, color, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  Object.assign(button.style, {
+    width: "100%",
+    padding: "12px 16px",
+    borderRadius: "10px",
+    border: "2.5px solid #18181b",
+    boxShadow: "3px 3px 0 #18181b",
+    background,
+    color,
+    fontSize: "0.98rem",
+    fontWeight: "900",
+    cursor: "pointer",
+    touchAction: "manipulation",
+  });
+  button.addEventListener("click", () => {
+    closeHostMenu();
+    onClick();
+  });
+  return button;
+}
+
+function openHostMenu() {
+  const actionContainer = hostMenuBackdrop.firstElementChild?.lastElementChild;
+  if (!actionContainer) return;
+  actionContainer.innerHTML = "";
+
+  if (currentPhase === "lobby") {
+    actionContainer.appendChild(
+      createHostMenuButton("▶ Start Chase", "#f59e0b", "#0f172a", () => {
+        controller.send({ type: "host_start_match" });
+      })
+    );
+    actionContainer.appendChild(
+      createHostMenuButton("🎲 Random Chicken", "#334155", "#f8fafc", () => {
+        controller.send({ type: "host_random_chicken" });
+      })
+    );
+  } else {
+    actionContainer.appendChild(
+      createHostMenuButton("↩ Return to Game Lobby", "#f59e0b", "#0f172a", () => {
+        controller.send({ type: "host_return_lobby" });
+      })
+    );
+  }
+
+  actionContainer.appendChild(
+    createHostMenuButton("🏠 Back to Game Launcher", "#ef4444", "#ffffff", () => {
+      controller.returnToLauncher();
+    })
+  );
+  actionContainer.appendChild(
+    createHostMenuButton("Close", "#0f172a", "#cbd5e1", () => {})
+  );
+
+  hostMenuBackdrop.style.display = "flex";
+}
+
+mountMainControllerMenuButton({
+  controller,
+  onOpenMenu: openHostMenu,
+});
+
+controller.onMainControllerChange((isMainController) => {
+  if (!isMainController) closeHostMenu();
+});
+
 controller.onMessage((message) => {
   if (!message || typeof message !== "object") return;
 
   if (message.type === "lobby_state") {
+    currentPhase = "lobby";
     showWaiting(
       "Waiting for host to start...",
       `${(message.players ?? []).length} players ready`,
@@ -356,11 +503,13 @@ controller.onMessage((message) => {
   }
 
   if (message.type === "waiting_next_game") {
+    currentPhase = "playing";
     showWaiting("Chase in progress", "You can join the next round!");
     return;
   }
 
   if (message.type === "game_state") {
+    currentPhase = message.phase;
     if (message.phase === "ended") {
       const won =
         (message.role === "chicken" && message.winner === "chicken") ||
