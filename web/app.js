@@ -7,7 +7,6 @@ const WAITLIST_ENDPOINT_URL =
 // Replace with your live Stripe Payment Link ("Customer chooses what to pay")
 const STRIPE_TIP_JAR_URL =
   window.CENTERCONSOLE_TIP_URL ?? "https://buy.stripe.com/centerconsole-pizza";
-const TOKEN_STORAGE_KEY = "centerconsole_beta_token";
 const WAITLIST_STORAGE_KEY = "centerconsole_waitlist_email";
 
 document.querySelectorAll("[data-stripe-tip-link]").forEach((anchor) => {
@@ -160,17 +159,6 @@ const VALID_VIEWS = new Set([
   "terms",
 ]);
 
-let authToken = localStorage.getItem(TOKEN_STORAGE_KEY) || "";
-let lastUploadedGameId = null;
-let availableCatalogGames = [...PREINSTALLED_BETA_GAMES];
-
-// Capture OAuth token returned in URL hash
-if (location.hash.startsWith("#token=")) {
-  authToken = decodeURIComponent(location.hash.slice("#token=".length));
-  localStorage.setItem(TOKEN_STORAGE_KEY, authToken);
-  history.replaceState(null, "", location.pathname + location.search);
-}
-
 function escapeHtml(text) {
   return String(text)
     .replaceAll("&", "&amp;")
@@ -179,12 +167,9 @@ function escapeHtml(text) {
     .replaceAll('"', "&quot;");
 }
 
-function renderGameCard(game, options = {}) {
-  const showInstallAction = Boolean(options.showInstallAction);
-  const gameId = game.id ?? game.gameId ?? "";
+function renderGameCard(game) {
   const priceLabel =
     game.priceCents > 0 ? `$${(game.priceCents / 100).toFixed(2)}` : "Free";
-  const installHref = `centerconsole://install?game=${encodeURIComponent(gameId)}`;
   return `
     <article class="game-card" style="--accent:${escapeHtml(game.accent || "#38bdf8")}">
       <div class="cartridge-cap">
@@ -194,14 +179,17 @@ function renderGameCard(game, options = {}) {
       <div class="cartridge-body">
         <div class="game-title">${escapeHtml(game.name)}</div>
         <p class="muted" style="font-size:0.9rem;">${escapeHtml(game.tagline || "Party game on Center Console.")}</p>
-        ${
-          showInstallAction && gameId
-            ? `<div class="card-actions"><a class="pill-button active" href="${installHref}">Install in App</a></div>`
-            : ""
-        }
       </div>
     </article>
   `;
+}
+
+function renderBetaCatalog() {
+  const grid = document.getElementById("store-games-grid");
+  if (!grid) return;
+  grid.innerHTML = PREINSTALLED_BETA_GAMES.map((game) =>
+    renderGameCard(game)
+  ).join("");
 }
 
 function normalizeViewName(viewName) {
@@ -221,7 +209,7 @@ function switchView(viewName, updateHash = true) {
     history.replaceState(null, "", `#${normalizedView}`);
   }
   if (normalizedView === "catalog") {
-    void loadStoreCatalog();
+    renderBetaCatalog();
   }
 }
 
@@ -244,182 +232,13 @@ window.addEventListener("hashchange", syncViewFromHash);
 
 syncViewFromHash();
 
-const authButtons = Array.from(document.querySelectorAll(".auth-action-button"));
-function syncAuthButtons() {
-  for (const button of authButtons) {
-    button.textContent = authToken ? "Signed In (Sign Out)" : "Sign in with Google";
-  }
-}
-syncAuthButtons();
-
-for (const button of authButtons) {
-  button.addEventListener("click", () => {
-    if (authToken) {
-      authToken = "";
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
-      syncAuthButtons();
-    } else {
-      location.href = `${API_BASE_URL}/auth/google/start?client=web`;
-    }
-  });
-}
-
-async function loadStoreCatalog() {
-  const grid = document.getElementById("store-games-grid");
-  try {
-    const response = await fetch(`${API_BASE_URL}/store/games`);
-    if (!response.ok) throw new Error("offline");
-    const data = await response.json();
-    const games = data.games?.length ? data.games : PREINSTALLED_BETA_GAMES;
-    availableCatalogGames = games;
-    grid.innerHTML = games
-      .map((game) => renderGameCard(game, { showInstallAction: true }))
-      .join("");
-  } catch {
-    grid.innerHTML = PREINSTALLED_BETA_GAMES.map((game) =>
-      renderGameCard(game, { showInstallAction: true })
-    ).join("");
-  }
-}
-
-document
-  .getElementById("upgrade-pro-button")
-  ?.addEventListener("click", async () => {
-    if (!authToken) {
-      location.href = `${API_BASE_URL}/auth/google/start?client=web`;
-      return;
-    }
-    const response = await fetch(`${API_BASE_URL}/billing/checkout/pro`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${authToken}` },
-    });
-    const data = await response.json();
-    if (data.checkoutUrl) location.href = data.checkoutUrl;
-    else alert(data.error || "Could not start Pro checkout.");
-  });
-
-document
-  .getElementById("stripe-connect-button")
-  ?.addEventListener("click", async () => {
-    if (!authToken) {
-      alert("Sign in with Google first to set up Stripe Connect payouts.");
-      return;
-    }
-    const response = await fetch(
-      `${API_BASE_URL}/developer/stripe-connect/onboard`,
-      {
-        method: "POST",
-        headers: { Authorization: `Bearer ${authToken}` },
-      }
-    );
-    const data = await response.json();
-    if (data.onboardingUrl) location.href = data.onboardingUrl;
-    else alert(data.error || "Could not start Stripe Connect onboarding.");
-  });
-
-document
-  .getElementById("developer-upload-form")
-  ?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const status = document.getElementById("dev-status");
-    if (!authToken) {
-      status.textContent = "Please sign in with Google before uploading.";
-      return;
-    }
-
-    const consoleFile = document.getElementById("dev-console-file").files[0];
-    const controllerFile =
-      document.getElementById("dev-controller-file").files[0];
-    if (!consoleFile || !controllerFile) return;
-
-    const payload = {
-      gameId: document.getElementById("dev-game-id").value.trim(),
-      name: document.getElementById("dev-game-name").value.trim(),
-      version: document.getElementById("dev-game-version").value.trim(),
-      priceCents: Number(document.getElementById("dev-game-price").value || 0),
-      minimumPlayers: Number(
-        document.getElementById("dev-min-players").value || 2
-      ),
-      maximumPlayers: Number(
-        document.getElementById("dev-max-players").value || 8
-      ),
-      maximumLatencyMilliseconds: document.getElementById("dev-max-latency")
-        .value
-        ? Number(document.getElementById("dev-max-latency").value)
-        : undefined,
-      accent: document.getElementById("dev-accent").value.trim() || "#38bdf8",
-      tagline: document.getElementById("dev-tagline").value.trim(),
-    };
-
-    status.textContent = "Registering unlisted game & requesting S3 upload URLs…";
-    try {
-      const response = await fetch(`${API_BASE_URL}/developer/games`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${authToken}`,
-        },
-        body: JSON.stringify(payload),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        status.textContent = data.error || "Upload registration failed.";
-        return;
-      }
-
-      const manifestBlob = new Blob([JSON.stringify(payload, null, 2)], {
-        type: "application/json",
-      });
-      await Promise.all([
-        fetch(data.uploadUrls.manifestUploadUrl, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: manifestBlob,
-        }),
-        fetch(data.uploadUrls.consoleHtmlUploadUrl, {
-          method: "PUT",
-          headers: { "Content-Type": "text/html; charset=utf-8" },
-          body: consoleFile,
-        }),
-        fetch(data.uploadUrls.controllerHtmlUploadUrl, {
-          method: "PUT",
-          headers: { "Content-Type": "text/html; charset=utf-8" },
-          body: controllerFile,
-        }),
-      ]);
-
-      lastUploadedGameId = data.game.gameId;
-      document.getElementById("dev-submit-review-button").disabled = false;
-      status.textContent = `Uploaded! Unlisted share link: ${data.shareUrl}`;
-    } catch (error) {
-      status.textContent = `Upload error: ${error instanceof Error ? error.message : "network error"}`;
-    }
-  });
-
-document
-  .getElementById("dev-submit-review-button")
-  ?.addEventListener("click", async () => {
-    if (!lastUploadedGameId || !authToken) return;
-    const status = document.getElementById("dev-status");
-    const response = await fetch(
-      `${API_BASE_URL}/developer/games/${encodeURIComponent(lastUploadedGameId)}/submit-review`,
-      {
-        method: "POST",
-        headers: { Authorization: `Bearer ${authToken}` },
-      }
-    );
-    status.textContent = response.ok
-      ? "Submitted for manual Store review!"
-      : "Could not submit for review.";
-  });
-
 // Built-in Beta bug report modal on the web app
 document.getElementById("web-bug-button").addEventListener("click", () => {
   openBugReportModal({
     defaultRole: "console",
     defaultTargetType: "platform",
-    availableGames: availableCatalogGames.map((game) => ({
-      id: game.id ?? game.gameId,
+    availableGames: PREINSTALLED_BETA_GAMES.map((game) => ({
+      id: game.id,
       name: game.name,
       version: game.version,
     })),
