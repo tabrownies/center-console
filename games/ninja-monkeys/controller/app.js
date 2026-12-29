@@ -2,6 +2,7 @@ import { createControllerClient } from "/sdk/controller.js";
 import { preventMobileZoom } from "/sdk/controller/touch.js";
 import { createVirtualJoystick } from "/sdk/controller/components/joystick.js";
 import { mountMainControllerMenuButton } from "/sdk/controller/main_menu_button.js";
+import { escapeHtml } from "/sdk/tools/html.js";
 import { MAPS } from "/console/config.js";
 import { drawZenGarden } from "/console/render.js";
 
@@ -77,7 +78,7 @@ function showWaiting(title, subtitle = "", players = []) {
   lobbyPlayersElement.innerHTML = players
     .map(
       (player) =>
-        `<span class="pill" style="border-color: ${player.color};">${player.name}</span>`
+        `<span class="pill" style="border-color: ${player.color};">${escapeHtml(player.name)}</span>`
     )
     .join("");
   showScreen("wait");

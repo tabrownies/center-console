@@ -2,6 +2,7 @@ import { createControllerClient } from "/sdk/controller.js";
 import { createVirtualJoystick } from "/sdk/controller/components/joystick.js";
 import { mountMainControllerMenuButton } from "/sdk/controller/main_menu_button.js";
 import { preventMobileZoom } from "/sdk/controller/touch.js";
+import { escapeHtml } from "/sdk/tools/html.js";
 
 /**
  * @typedef {import("../types.js").ConsoleToControllerMessage} ConsoleToControllerMessage
@@ -113,7 +114,7 @@ function showWaiting(title, subtitle = "", players = []) {
   lobbyPlayersElement.innerHTML = players
     .map(
       (p) =>
-        `<span class="pill" style="border-color: ${p.color};">${p.name}</span>`
+        `<span class="pill" style="border-color: ${p.color};">${escapeHtml(p.name)}</span>`
     )
     .join("");
   showScreen("wait");

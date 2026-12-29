@@ -1,4 +1,5 @@
 import { createConsoleClient } from "/sdk/console.js";
+import { escapeHtml } from "/sdk/tools/html.js";
 import {
   CONFIG,
   MAPS,
@@ -169,7 +170,7 @@ function updateLobbyUI() {
   lobbyPlayersElement.innerHTML = readyIds
     .map((id) => {
       const color = getPlayerColor(id);
-      return `<span class="pill" style="border-color: ${color.hood};">${consoleClient.getPlayerName(id)}</span>`;
+      return `<span class="pill" style="border-color: ${color.hood};">${escapeHtml(consoleClient.getPlayerName(id))}</span>`;
     })
     .join("");
   startButton.disabled = readyIds.length < 2;
@@ -195,7 +196,7 @@ function renderHudScores() {
       const count = wins.get(id) ?? 0;
       const stars = "★".repeat(count) + "☆".repeat(CONFIG.winsToWinMatch - count);
       return `<span class="score-pill ${out ? "out" : ""}" style="border-color: ${color.hood};">
-        <span style="color: ${color.light};">${name}</span>
+        <span style="color: ${color.light};">${escapeHtml(name)}</span>
         <span style="color: #fde047;">${stars}</span>
       </span>`;
     })
@@ -675,13 +676,6 @@ consoleClient.onPlayerLeave(() => {
   if (phase === "lobby") {
     updateLobbyUI();
   }
-});
-
-consoleClient.onButtonDown((playerId, button) => {
-  if (phase !== "playing") return;
-  const monkey = monkeys.find((m) => m.playerId === playerId);
-  if (!monkey || !monkey.alive) return;
-  if (button === "a") throwShuriken(monkey);
 });
 
 function returnToLobby() {

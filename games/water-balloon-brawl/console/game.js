@@ -1,4 +1,5 @@
 import { createConsoleClient } from "/sdk/console.js";
+import { escapeHtml } from "/sdk/tools/html.js";
 import {
   CONFIG,
   MAPS,
@@ -170,7 +171,7 @@ function updateLobbyUI() {
   lobbyPlayersElement.innerHTML = readyIds
     .map((id) => {
       const color = getPlayerColor(id);
-      return `<span class="pill" style="border-color: ${color.body};">${consoleClient.getPlayerName(id)}</span>`;
+      return `<span class="pill" style="border-color: ${color.body};">${escapeHtml(consoleClient.getPlayerName(id))}</span>`;
     })
     .join("");
   startButton.disabled = readyIds.length < 2;
@@ -196,7 +197,7 @@ function renderHudScores() {
       const count = wins.get(id) ?? 0;
       const stars = "★".repeat(count) + "☆".repeat(CONFIG.winsToWinMatch - count);
       return `<span class="score-pill ${out ? "out" : ""}" style="border-color: ${color.body};">
-        <span style="color: ${color.light};">${name}</span>
+        <span style="color: ${color.light};">${escapeHtml(name)}</span>
         <span style="color: #fde047;">${stars}</span>
       </span>`;
     })

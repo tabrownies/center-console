@@ -1,5 +1,6 @@
 import * as THREE from "/console/lib/three.module.js";
 import { createConsoleClient } from "/sdk/console.js";
+import { escapeHtml } from "/sdk/tools/html.js";
 import {
   CHICKEN_SPAWNS,
   CONFIG,
@@ -1048,7 +1049,7 @@ function renderTV(timestamp) {
       phase === "headstart" ? "#fde047" : cowboy.radarHeat.color;
     labelHtml.push(
       `<div class="vp-badge" style="top: ${vp.topCss}px; left: ${vp.leftCss}px; border-color: ${cowboy.colorHex};">
-        <span style="color: ${cowboy.colorHex};">${cowboy.name}</span>
+        <span style="color: ${cowboy.colorHex};">${escapeHtml(cowboy.name)}</span>
         <span>${zone}</span>
         <span class="vp-dist" style="color: ${radarColor};">${radarText}</span>
       </div>`

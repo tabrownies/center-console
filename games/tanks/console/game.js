@@ -1,4 +1,5 @@
 import { createConsoleClient } from "/sdk/console.js";
+import { escapeHtml } from "/sdk/tools/html.js";
 import {
   CONFIG,
   POWER_UPS,
@@ -452,7 +453,7 @@ function updateLobbyUI() {
     .map((playerId) => {
       const name = consoleClient.getPlayerName(playerId);
       const color = getPlayerColor(playerId);
-      return `<span class="pill" style="border-color: ${color.body};">${name}</span>`;
+      return `<span class="pill" style="border-color: ${color.body};">${escapeHtml(name)}</span>`;
     })
     .join("");
   const minPlayers = gameMode === "campaign" ? 1 : 2;
@@ -481,7 +482,7 @@ function renderHudScores() {
         const tank = tanks.find((t) => t.playerId === id);
         const out = tank && !tank.alive;
         return `<span class="score-pill ${out ? "out" : ""}" style="border-color: ${color.body};">
-          <span style="color: ${color.light};">${name}</span>
+          <span style="color: ${color.light};">${escapeHtml(name)}</span>
         </span>`;
       })
       .join("");
@@ -501,7 +502,7 @@ function renderHudScores() {
       const count = wins.get(id) ?? 0;
       const stars = "★".repeat(count) + "☆".repeat(CONFIG.winsToWinMatch - count);
       return `<span class="score-pill ${out ? "out" : ""}" style="border-color: ${color.body};">
-        <span style="color: ${color.light};">${name}</span>
+        <span style="color: ${color.light};">${escapeHtml(name)}</span>
         <span style="color: #fde047;">${stars}</span>
       </span>`;
     })
