@@ -20,6 +20,7 @@ import {
  * @typedef {import("../types.js").ControllerScreenName} ControllerScreenName
  * @typedef {import("../types.js").ControllerToConsoleMessage} ControllerToConsoleMessage
  * @typedef {import("../types.js").CowboyMeshGroup} CowboyMeshGroup
+ * @typedef {import("../types.js").LobbyMapSummary} LobbyMapSummary
  * @typedef {import("../types.js").LobbyPlayerSummary} LobbyPlayerSummary
  * @typedef {import("../types.js").MatchSnapshot} MatchSnapshot
  * @typedef {import("../types.js").SmoothCowboyState} SmoothCowboyState
@@ -49,6 +50,21 @@ const screens = {
 const waitTitle = requireElement("wait-title");
 const waitSubtitle = requireElement("wait-subtitle");
 const lobbyPlayersElement = requireElement("lobby-players");
+const waitHostActions = requireElement("wait-host-actions");
+const waitMapPicker = requireElement("wait-map-picker");
+const waitMapPills = requireElement("wait-map-pills");
+const waitStartButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-start-button")
+);
+const waitRandomChickenButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-random-chicken-button")
+);
+const waitLobbyButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-lobby-button")
+);
+const waitLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-launcher-button")
+);
 
 const chickenCanvas = /** @type {HTMLCanvasElement} */ (
   requireElement("chicken-3d")
@@ -81,6 +97,38 @@ function showScreen(name) {
   }
 }
 
+/** @param {LobbyPlayerSummary[]} players */
+function renderLobbyPlayers(players) {
+  const canPickChicken =
+    controller.isMainController() && currentPhase === "lobby";
+  lobbyPlayersElement.innerHTML = "";
+  for (const player of players) {
+    const element = document.createElement(canPickChicken ? "button" : "span");
+    if (element instanceof HTMLButtonElement) {
+      element.type = "button";
+      element.style.cursor = "pointer";
+      element.style.touchAction = "manipulation";
+      element.style.color = "inherit";
+      element.style.fontFamily = "inherit";
+      element.addEventListener("click", () => {
+        controller.sendMainControllerMessage({
+          type: "host_select_chicken",
+          playerId: player.playerId,
+        });
+      });
+    }
+    element.className = "pill";
+    element.style.borderColor = player.isChicken ? "#fde047" : "#475569";
+    if (player.isChicken) {
+      element.style.background = "rgba(250, 204, 21, 0.22)";
+    }
+    element.textContent = player.isChicken
+      ? `🐔 ${player.name}`
+      : player.name;
+    lobbyPlayersElement.appendChild(element);
+  }
+}
+
 /**
  * @param {string} title
  * @param {string} [subtitle]
@@ -90,12 +138,7 @@ function showWaiting(title, subtitle = "", players = []) {
   controlsBar.style.display = "none";
   waitTitle.textContent = title;
   waitSubtitle.textContent = subtitle;
-  lobbyPlayersElement.innerHTML = players
-    .map(
-      (player) =>
-        `<span class="pill" style="border-color: ${player.isChicken ? "#fde047" : "#475569"};">${player.isChicken ? `🐔 ${player.name}` : player.name}</span>`
-    )
-    .join("");
+  renderLobbyPlayers(players);
   showScreen("wait");
 }
 
@@ -346,6 +389,82 @@ function formatClock(totalSeconds) {
 
 /** @type {"lobby" | import("../types.js").GamePhase} */
 let currentPhase = "lobby";
+let lobbyPlayerCount = 0;
+/** @type {LobbyPlayerSummary[]} */
+let latestLobbyPlayers = [];
+let selectedMapId = "random";
+/** @type {LobbyMapSummary[]} */
+let lobbyMaps = [];
+
+function renderLobbyMapPicker() {
+  const showMapPicker = controller.isMainController() && currentPhase === "lobby";
+  waitMapPicker.classList.toggle("hidden", !showMapPicker);
+  if (!showMapPicker) return;
+
+  waitMapPills.innerHTML = "";
+  /** @type {Array<{ id: string, label: string }>} */
+  const mapOptions = [
+    { id: "random", label: "🎲 Random" },
+    ...lobbyMaps.map((mapDefinition) => ({
+      id: mapDefinition.id,
+      label: mapDefinition.name,
+    })),
+  ];
+
+  for (const mapOption of mapOptions) {
+    const optionButton = document.createElement("button");
+    optionButton.type = "button";
+    optionButton.className = `map-pill${selectedMapId === mapOption.id ? " active" : ""}`;
+    optionButton.textContent = mapOption.label;
+    optionButton.addEventListener("click", () => {
+      selectedMapId = mapOption.id;
+      renderLobbyMapPicker();
+      controller.sendMainControllerMessage({
+        type: "host_select_map",
+        mapId: mapOption.id,
+      });
+    });
+    waitMapPills.appendChild(optionButton);
+  }
+}
+
+function updateHostControls() {
+  const isMainController = controller.isMainController();
+  const isLobby = currentPhase === "lobby";
+  const isEnded = currentPhase === "ended";
+  const hasEnoughPlayers = lobbyPlayerCount >= 2;
+  const selectedChicken = latestLobbyPlayers.find((player) => player.isChicken);
+
+  const showWaitActions = isMainController && (isLobby || isEnded);
+  waitHostActions.classList.toggle("hidden", !showWaitActions);
+  renderLobbyMapPicker();
+  waitStartButton.classList.toggle("hidden", !isLobby);
+  waitStartButton.disabled = !hasEnoughPlayers;
+  waitRandomChickenButton.classList.toggle("hidden", !isLobby);
+  waitRandomChickenButton.disabled = !hasEnoughPlayers;
+  waitLobbyButton.classList.toggle("hidden", !isEnded);
+  mainMenuButton.setVisible(!isLobby && !isEnded);
+
+  if (isLobby) {
+    renderLobbyPlayers(latestLobbyPlayers);
+    waitTitle.textContent = isMainController
+      ? hasEnoughPlayers
+        ? "Ready to Chase!"
+        : "Waiting for players..."
+      : "Waiting for host to start...";
+    if (!hasEnoughPlayers) {
+      waitSubtitle.textContent = `${lobbyPlayerCount} / 2 players needed to start`;
+    } else if (isMainController) {
+      waitSubtitle.textContent = selectedChicken
+        ? `🐔 ${selectedChicken.name} is the Chicken — tap a player to change`
+        : "Tap a player below to pick the Chicken (or Random)";
+    } else {
+      waitSubtitle.textContent = selectedChicken
+        ? `🐔 ${selectedChicken.name} is the Chicken`
+        : `${lobbyPlayerCount} players ready`;
+    }
+  }
+}
 
 /** @returns {HTMLDivElement} */
 function createHostMenuModal() {
@@ -418,12 +537,14 @@ function closeHostMenu() {
  * @param {string} background
  * @param {string} color
  * @param {() => void} onClick
+ * @param {boolean} [disabled]
  * @returns {HTMLButtonElement}
  */
-function createHostMenuButton(label, background, color, onClick) {
+function createHostMenuButton(label, background, color, onClick, disabled = false) {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = label;
+  button.disabled = disabled;
   Object.assign(button.style, {
     width: "100%",
     padding: "12px 16px",
@@ -434,7 +555,8 @@ function createHostMenuButton(label, background, color, onClick) {
     color,
     fontSize: "0.98rem",
     fontWeight: "900",
-    cursor: "pointer",
+    cursor: disabled ? "not-allowed" : "pointer",
+    opacity: disabled ? "0.45" : "1",
     touchAction: "manipulation",
   });
   button.addEventListener("click", () => {
@@ -450,20 +572,33 @@ function openHostMenu() {
   actionContainer.innerHTML = "";
 
   if (currentPhase === "lobby") {
+    const startDisabled = lobbyPlayerCount < 2;
     actionContainer.appendChild(
-      createHostMenuButton("▶ Start Chase", "#f59e0b", "#0f172a", () => {
-        controller.send({ type: "host_start_match" });
-      })
+      createHostMenuButton(
+        "▶ Start Chase",
+        "#f59e0b",
+        "#0f172a",
+        () => {
+          controller.sendMainControllerMessage({ type: "host_start_match" });
+        },
+        startDisabled
+      )
     );
     actionContainer.appendChild(
-      createHostMenuButton("🎲 Random Chicken", "#334155", "#f8fafc", () => {
-        controller.send({ type: "host_random_chicken" });
-      })
+      createHostMenuButton(
+        "🎲 Random Chicken",
+        "#334155",
+        "#f8fafc",
+        () => {
+          controller.sendMainControllerMessage({ type: "host_random_chicken" });
+        },
+        startDisabled
+      )
     );
   } else {
     actionContainer.appendChild(
       createHostMenuButton("↩ Return to Game Lobby", "#f59e0b", "#0f172a", () => {
-        controller.send({ type: "host_return_lobby" });
+        controller.sendMainControllerMessage({ type: "host_return_lobby" });
       })
     );
   }
@@ -480,13 +615,31 @@ function openHostMenu() {
   hostMenuBackdrop.style.display = "flex";
 }
 
-mountMainControllerMenuButton({
+const mainMenuButton = mountMainControllerMenuButton({
   controller,
   onOpenMenu: openHostMenu,
 });
+mainMenuButton.setVisible(false);
 
 controller.onMainControllerChange((isMainController) => {
   if (!isMainController) closeHostMenu();
+  updateHostControls();
+});
+
+waitStartButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_start_match" });
+});
+
+waitRandomChickenButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_random_chicken" });
+});
+
+waitLobbyButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_return_lobby" });
+});
+
+waitLauncherButton.addEventListener("click", () => {
+  controller.returnToLauncher();
 });
 
 controller.onMessage((message) => {
@@ -494,22 +647,25 @@ controller.onMessage((message) => {
 
   if (message.type === "lobby_state") {
     currentPhase = "lobby";
-    showWaiting(
-      "Waiting for host to start...",
-      `${(message.players ?? []).length} players ready`,
-      message.players ?? []
-    );
+    latestLobbyPlayers = message.players ?? [];
+    lobbyPlayerCount = latestLobbyPlayers.length;
+    selectedMapId = message.selectedMapId ?? "random";
+    lobbyMaps = message.maps ?? [];
+    showWaiting("", "", latestLobbyPlayers);
+    updateHostControls();
     return;
   }
 
   if (message.type === "waiting_next_game") {
     currentPhase = "playing";
+    updateHostControls();
     showWaiting("Chase in progress", "You can join the next round!");
     return;
   }
 
   if (message.type === "game_state") {
     currentPhase = message.phase;
+    updateHostControls();
     if (message.phase === "ended") {
       const won =
         (message.role === "chicken" && message.winner === "chicken") ||

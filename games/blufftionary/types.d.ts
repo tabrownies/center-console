@@ -90,13 +90,18 @@ export type BlufftionaryHostAction =
   | "start_game"
   | "next_round"
   | "advance_reading"
+  | "toggle_reading_pause"
   | "advance_reveal"
-  | "return_to_lobby";
+  | "return_to_lobby"
+  | "reset_words";
 
 export type ControllerToConsoleMessage =
   | { type: "submit_definition"; definition: string }
   | { type: "lock_vote"; optionId: string }
-  | { type: "host_action"; action: BlufftionaryHostAction };
+  | { type: "host_action"; action: BlufftionaryHostAction }
+  | { type: "host_action"; action: "set_mode"; mode: GameMode }
+  | { type: "host_action"; action: "set_target_score"; targetScore: number }
+  | { type: "host_action"; action: "set_total_rounds"; totalRounds: number };
 
 export type ConsoleToControllerMessage =
   | {
@@ -120,6 +125,9 @@ export type ConsoleToControllerMessage =
       activePlayerCount: number;
       readingIndex: number;
       readingTotalCount: number;
+      readingPaused: boolean;
+      playedWordsCount: number;
+      totalWordsCount: number;
       votingOptions: Array<{ id: string; label: string; text: string }>;
       hasVoted: boolean;
       lockedOptionId: string | null;

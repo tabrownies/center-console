@@ -35,20 +35,33 @@
         margin: 0 auto;
         display: flex;
         flex-direction: column;
-        padding: 10px 12px max(14px, env(safe-area-inset-bottom));
+        padding: max(10px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom));
         gap: 10px;
       }
       header {
         display: flex;
         justify-content: space-between;
         align-items: center;
+        gap: 8px;
+        padding-right: var(--cc-main-menu-clearance, 0px);
         font-weight: 800;
         font-size: 0.9rem;
         flex-shrink: 0;
       }
+      html.cc-main-menu-visible header {
+        min-height: 38px;
+      }
       .brand {
         color: #f472b6;
         letter-spacing: 0.04em;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      #player-badge {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       #timer-pill {
         display: none;
@@ -60,6 +73,8 @@
         font-size: 0.85rem;
         font-weight: 900;
         font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        flex-shrink: 0;
       }
       #timer-pill.urgent {
         background: rgba(239, 68, 68, 0.25);
@@ -152,6 +167,16 @@
         border: 2px solid #3f3861;
         font-weight: 700;
         font-size: 0.9rem;
+      }
+      #wait-host-actions {
+        width: min(280px, 100%);
+        margin-top: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      #wait-host-actions.hidden {
+        display: none;
       }
 
       /* Drawing view (portrait-first) */
@@ -302,6 +327,20 @@
         <h2 id="wait-title">Waiting for host...</h2>
         <p id="wait-subtitle" class="muted"></p>
         <div id="lobby-players" class="pill-row"></div>
+        <div id="wait-host-actions" class="hidden">
+          <button id="wait-primary-button" type="button" class="host-menu-button">
+            Start Game
+          </button>
+          <button id="wait-previous-button" type="button" class="host-menu-button secondary hidden">
+            Previous Page
+          </button>
+          <button id="wait-lobby-button" type="button" class="host-menu-button secondary hidden">
+            Return to Game Lobby
+          </button>
+          <button id="wait-launcher-button" type="button" class="host-menu-button danger">
+            Back to Game Launcher
+          </button>
+        </div>
       </section>
 
       <!-- WRITE PROMPT -->

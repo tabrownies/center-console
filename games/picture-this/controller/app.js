@@ -34,6 +34,19 @@ const timerPill = requireElement("timer-pill");
 const waitTitle = requireElement("wait-title");
 const waitSubtitle = requireElement("wait-subtitle");
 const lobbyPlayersElement = requireElement("lobby-players");
+const waitHostActions = requireElement("wait-host-actions");
+const waitPrimaryButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-primary-button")
+);
+const waitPreviousButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-previous-button")
+);
+const waitLobbyButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-lobby-button")
+);
+const waitLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-launcher-button")
+);
 
 const promptForm = /** @type {HTMLFormElement} */ (requireElement("prompt-form"));
 const promptInput = /** @type {HTMLTextAreaElement} */ (requireElement("prompt-input"));
@@ -80,15 +93,20 @@ const hostCloseButton = /** @type {HTMLButtonElement} */ (
 let currentPhase = "lobby";
 let lobbyPlayerCount = 0;
 
-function updateHostMenuButtons() {
-  hostPreviousButton.classList.toggle("hidden", currentPhase !== "showcase");
-  hostLobbyButton.classList.toggle("hidden", currentPhase === "lobby");
+function updateHostControls() {
+  const isMainController = controller.isMainController();
+  const isLobby = currentPhase === "lobby";
+  const isIntro = currentPhase === "intro";
+  const isShowcase = currentPhase === "showcase";
+
+  hostPreviousButton.classList.toggle("hidden", !isShowcase);
+  hostLobbyButton.classList.toggle("hidden", isLobby);
   hostPrimaryButton.classList.remove("hidden");
 
-  if (currentPhase === "lobby") {
+  if (isLobby) {
     hostPrimaryButton.textContent = "Start Game";
     hostPrimaryButton.disabled = lobbyPlayerCount < 3;
-  } else if (currentPhase === "intro") {
+  } else if (isIntro) {
     hostPrimaryButton.textContent = "Let's Go!";
     hostPrimaryButton.disabled = false;
   } else if (currentPhase === "step") {
@@ -98,10 +116,37 @@ function updateHostMenuButtons() {
     hostPrimaryButton.textContent = "Next Page →";
     hostPrimaryButton.disabled = false;
   }
+
+  const showWaitActions = isMainController && (isLobby || isIntro || isShowcase);
+  waitHostActions.classList.toggle("hidden", !showWaitActions);
+  waitPreviousButton.classList.toggle("hidden", !isShowcase);
+  waitLobbyButton.classList.toggle("hidden", !isShowcase);
+  waitLauncherButton.classList.toggle("hidden", !isLobby && !isShowcase);
+  mainMenuButton.setVisible(!isLobby && !isShowcase);
+
+  if (isLobby) {
+    waitPrimaryButton.textContent = "Start Game";
+    waitPrimaryButton.disabled = lobbyPlayerCount < 3;
+    waitTitle.textContent = isMainController
+      ? lobbyPlayerCount >= 3
+        ? "Ready to Play!"
+        : "Waiting for players..."
+      : "Waiting for host to start...";
+    waitSubtitle.textContent =
+      lobbyPlayerCount >= 3
+        ? `${lobbyPlayerCount} players ready`
+        : `${lobbyPlayerCount} / 3 players needed to start`;
+  } else if (isIntro) {
+    waitPrimaryButton.textContent = "Let's Go!";
+    waitPrimaryButton.disabled = false;
+  } else if (isShowcase) {
+    waitPrimaryButton.textContent = "Next Page →";
+    waitPrimaryButton.disabled = false;
+  }
 }
 
 function openHostMenu() {
-  updateHostMenuButtons();
+  updateHostControls();
   hostMenuBackdrop.classList.add("open");
 }
 
@@ -109,15 +154,17 @@ function closeHostMenu() {
   hostMenuBackdrop.classList.remove("open");
 }
 
-mountMainControllerMenuButton({
+const mainMenuButton = mountMainControllerMenuButton({
   controller,
   onOpenMenu: openHostMenu,
 });
+mainMenuButton.setVisible(false);
 
 controller.onMainControllerChange((isMainController) => {
   if (!isMainController) {
     closeHostMenu();
   }
+  updateHostControls();
 });
 
 hostMenuBackdrop.addEventListener("click", (event) => {
@@ -128,32 +175,50 @@ hostMenuBackdrop.addEventListener("click", (event) => {
 
 hostCloseButton.addEventListener("click", closeHostMenu);
 
-hostPrimaryButton.addEventListener("click", () => {
+function handlePrimaryHostAction() {
   if (currentPhase === "lobby") {
-    controller.send({ type: "host_start_match" });
-    closeHostMenu();
+    controller.sendMainControllerMessage({ type: "host_start_match" });
   } else if (currentPhase === "intro") {
-    controller.send({ type: "host_start_first_step" });
-    closeHostMenu();
+    controller.sendMainControllerMessage({ type: "host_start_first_step" });
   } else if (currentPhase === "step") {
-    controller.send({ type: "host_advance_step" });
-    closeHostMenu();
+    controller.sendMainControllerMessage({ type: "host_advance_step" });
   } else {
-    controller.send({ type: "host_showcase_next" });
+    controller.sendMainControllerMessage({ type: "host_showcase_next" });
+  }
+}
+
+hostPrimaryButton.addEventListener("click", () => {
+  handlePrimaryHostAction();
+  if (currentPhase !== "showcase") {
+    closeHostMenu();
   }
 });
 
 hostPreviousButton.addEventListener("click", () => {
-  controller.send({ type: "host_showcase_previous" });
+  controller.sendMainControllerMessage({ type: "host_showcase_previous" });
 });
 
 hostLobbyButton.addEventListener("click", () => {
-  controller.send({ type: "host_return_to_lobby" });
+  controller.sendMainControllerMessage({ type: "host_return_to_lobby" });
   closeHostMenu();
 });
 
 hostLauncherButton.addEventListener("click", () => {
   closeHostMenu();
+  controller.returnToLauncher();
+});
+
+waitPrimaryButton.addEventListener("click", handlePrimaryHostAction);
+
+waitPreviousButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_showcase_previous" });
+});
+
+waitLobbyButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_return_to_lobby" });
+});
+
+waitLauncherButton.addEventListener("click", () => {
   controller.returnToLauncher();
 });
 
@@ -527,19 +592,15 @@ controller.onMessage((message) => {
   if (message.type === "lobby_state") {
     currentPhase = "lobby";
     lobbyPlayerCount = (message.players ?? []).length;
-    updateHostMenuButtons();
     setTimerDisplay(null);
-    showWaiting(
-      "Waiting for host to start...",
-      `${lobbyPlayerCount} players ready`,
-      message.players ?? []
-    );
+    showWaiting("", "", message.players ?? []);
+    updateHostControls();
     return;
   }
 
   if (message.type === "waiting_next_game") {
     currentPhase = "step";
-    updateHostMenuButtons();
+    updateHostControls();
     setTimerDisplay(null);
     showWaiting(
       "Game in progress",
@@ -550,7 +611,7 @@ controller.onMessage((message) => {
 
   if (message.type === "intro") {
     currentPhase = "intro";
-    updateHostMenuButtons();
+    updateHostControls();
     setTimerDisplay(null);
     showWaiting("Look at the TV!", "Quick rules before we start drawing");
     return;
@@ -558,7 +619,7 @@ controller.onMessage((message) => {
 
   if (message.type === "step_prompt") {
     currentPhase = "step";
-    updateHostMenuButtons();
+    updateHostControls();
     setTimerDisplay(message.secondsLeft);
     promptLocked = Boolean(message.submitted);
     if (promptLocked) {
@@ -573,7 +634,7 @@ controller.onMessage((message) => {
 
   if (message.type === "step_draw") {
     currentPhase = "step";
-    updateHostMenuButtons();
+    updateHostControls();
     setTimerDisplay(message.secondsLeft);
     drawingLocked = Boolean(message.submitted);
     if (drawingLocked) {
@@ -599,7 +660,7 @@ controller.onMessage((message) => {
 
   if (message.type === "step_guess") {
     currentPhase = "step";
-    updateHostMenuButtons();
+    updateHostControls();
     setTimerDisplay(message.secondsLeft);
     guessLocked = Boolean(message.submitted);
     if (guessLocked) {
@@ -615,7 +676,7 @@ controller.onMessage((message) => {
 
   if (message.type === "showcase") {
     currentPhase = "showcase";
-    updateHostMenuButtons();
+    updateHostControls();
     setTimerDisplay(null);
     showWaiting(
       "Look at the TV!",

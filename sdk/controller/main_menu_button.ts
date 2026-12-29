@@ -9,6 +9,11 @@ export interface MainControllerMenuButtonOptions {
   label?: string;
 }
 
+export interface MainControllerMenuButtonHandle {
+  setVisible: (visible: boolean) => void;
+  destroy: () => void;
+}
+
 const MAIN_MENU_BUTTON_ID = "cc-main-controller-menu-button";
 
 /**
@@ -21,13 +26,15 @@ const MAIN_MENU_BUTTON_ID = "cc-main-controller-menu-button";
  */
 export function mountMainControllerMenuButton(
   options: MainControllerMenuButtonOptions
-): { destroy: () => void } {
+): MainControllerMenuButtonHandle {
   if (typeof document === "undefined") {
-    return { destroy: () => {} };
+    return { setVisible: () => {}, destroy: () => {} };
   }
 
   const existing = document.getElementById(MAIN_MENU_BUTTON_ID);
   if (existing) existing.remove();
+
+  let visible = true;
 
   const button = document.createElement("button");
   button.id = MAIN_MENU_BUTTON_ID;
@@ -36,10 +43,20 @@ export function mountMainControllerMenuButton(
   button.textContent = options.label ?? "☰ Menu";
   button.setAttribute("aria-label", "Open game menu");
 
+  const syncVisibility = () => {
+    const isShown = visible && options.controller.isMainController();
+    button.style.display = isShown ? "inline-flex" : "none";
+    document.documentElement.classList.toggle("cc-main-menu-visible", isShown);
+    document.documentElement.style.setProperty(
+      "--cc-main-menu-clearance",
+      isShown ? "104px" : "0px"
+    );
+  };
+
   Object.assign(button.style, {
     position: "fixed",
     top: "max(10px, env(safe-area-inset-top))",
-    right: "12px",
+    right: "max(12px, env(safe-area-inset-right))",
     zIndex: "9998",
     padding: "7px 13px",
     borderRadius: "10px",
@@ -52,10 +69,10 @@ export function mountMainControllerMenuButton(
     fontWeight: "900",
     cursor: "pointer",
     touchAction: "manipulation",
-    display: options.controller.isMainController() ? "inline-flex" : "none",
     alignItems: "center",
     gap: "6px",
   });
+  syncVisibility();
 
   const handleClick = () => {
     options.onOpenMenu();
@@ -73,17 +90,21 @@ export function mountMainControllerMenuButton(
     document.addEventListener("DOMContentLoaded", appendButton, { once: true });
   }
 
-  const unsubscribe = options.controller.onMainControllerChange(
-    (isMainController) => {
-      button.style.display = isMainController ? "inline-flex" : "none";
-    }
-  );
+  const unsubscribe = options.controller.onMainControllerChange(() => {
+    syncVisibility();
+  });
 
   return {
+    setVisible: (nextVisible: boolean) => {
+      visible = Boolean(nextVisible);
+      syncVisibility();
+    },
     destroy: () => {
       unsubscribe();
       button.removeEventListener("click", handleClick);
       button.remove();
+      document.documentElement.classList.remove("cc-main-menu-visible");
+      document.documentElement.style.removeProperty("--cc-main-menu-clearance");
     },
   };
 }

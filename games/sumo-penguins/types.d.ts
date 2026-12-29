@@ -114,9 +114,15 @@ export interface LobbyPlayer {
   color: string;
 }
 
+export interface LobbyMapSummary {
+  id: MapId;
+  name: string;
+}
+
 export type ControllerToConsoleMessage =
   | { type: "aim_update"; aims: Record<string, AimVector> }
   | { type: "lock_in"; aims: Record<string, AimVector> }
+  | { type: "host_select_map"; mapId: MapSelection }
   | { type: "host_start_game" }
   | { type: "host_launch_now" }
   | { type: "host_play_again" }
@@ -125,6 +131,8 @@ export type ControllerToConsoleMessage =
 export interface LobbyStateControllerMessage {
   type: "lobby_state";
   players: LobbyPlayer[];
+  selectedMapId: MapSelection;
+  maps: LobbyMapSummary[];
 }
 
 export interface WaitingNextGameControllerMessage {

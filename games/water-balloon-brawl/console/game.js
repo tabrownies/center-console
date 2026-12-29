@@ -539,10 +539,9 @@ function returnToLobby() {
   updateLobbyUI();
 }
 
-consoleClient.onMessage((playerId, message) => {
+consoleClient.onMainControllerMessage((message) => {
   if (!message || typeof message !== "object") return;
   if (message.type === "host_start_match") {
-    if (playerId !== consoleClient.getMainControllerId()) return;
     if (phase === "lobby") {
       startMatch();
     } else if (phase === "match_end") {
@@ -555,12 +554,15 @@ consoleClient.onMessage((playerId, message) => {
     return;
   }
   if (message.type === "host_return_to_lobby") {
-    if (playerId !== consoleClient.getMainControllerId()) return;
     if (phase !== "lobby") {
       returnToLobby();
     }
     return;
   }
+});
+
+consoleClient.onMessage((playerId, message) => {
+  if (!message || typeof message !== "object") return;
   if (message.type === "snap_aim") {
     const character = findPlayerCharacter(playerId);
     if (character && character.alive) {

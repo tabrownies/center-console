@@ -305,11 +305,21 @@ export type ControllerToConsoleMessage =
   | { type: "snap_aim" }
   | { type: "host_start_match" }
   | { type: "host_retry_campaign" }
-  | { type: "host_return_lobby" };
+  | { type: "host_return_lobby" }
+  | { type: "host_set_mode"; mode: GameMode }
+  | { type: "host_set_map_pool"; mapPool: MapPoolSize }
+  | { type: "host_select_map"; mapId: string }
+  | { type: "host_toggle_powerups" }
+  | { type: "host_set_campaign_mission"; mission: number };
 
 export interface LobbyPlayerSummary {
   name: string;
   color: string;
+}
+
+export interface LobbyMapOption {
+  id: string;
+  name: string;
 }
 
 export interface TankPowerUpState {
@@ -322,6 +332,13 @@ export interface TankPowerUpState {
 export interface LobbyStateMessage {
   type: "lobby_state";
   players: LobbyPlayerSummary[];
+  mode?: GameMode;
+  mapPool?: MapPoolSize;
+  selectedMapId?: string;
+  maps?: LobbyMapOption[];
+  powerupsEnabled?: boolean;
+  campaignStartMission?: number;
+  maxCampaignMission?: number;
 }
 
 export interface WaitingNextGameMessage {

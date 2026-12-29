@@ -50,7 +50,20 @@ const meterLabel = requireElement("meter-label");
 const meterFill = requireElement("meter-fill");
 const fullscreenButton = document.getElementById("fullscreen-button");
 const lobbyWait = requireElement("lobby-wait");
+const lobbyWaitTitle = requireElement("lobby-wait-title");
+const lobbyWaitSubtitle = requireElement("lobby-wait-subtitle");
 const lobbyPlayersElement = requireElement("lobby-players");
+const lobbyMapsElement = requireElement("lobby-maps");
+const lobbyHostActions = requireElement("lobby-host-actions");
+const lobbyStartButton = /** @type {HTMLButtonElement} */ (
+  requireElement("lobby-start-button")
+);
+const lobbyRandomGhostButton = /** @type {HTMLButtonElement} */ (
+  requireElement("lobby-random-ghost-button")
+);
+const lobbyLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("lobby-launcher-button")
+);
 const countdownOverlay = requireElement("countdown-overlay");
 const caughtFlash = requireElement("caught-flash");
 /** @type {PlayerStatus | null} */
@@ -77,6 +90,16 @@ leaveLobbyButton.addEventListener("click", () => {
 const winnerOverlay = requireElement("winner-overlay");
 const winnerTitle = requireElement("winner-title");
 const winnerSubtitle = requireElement("winner-subtitle");
+const winnerHostActions = requireElement("winner-host-actions");
+const winnerPlayAgainButton = /** @type {HTMLButtonElement} */ (
+  requireElement("winner-play-again-button")
+);
+const winnerLobbyButton = /** @type {HTMLButtonElement} */ (
+  requireElement("winner-lobby-button")
+);
+const winnerLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("winner-launcher-button")
+);
 const mainMenuModal = requireElement("main-menu-modal");
 const mainMenuStartButton = /** @type {HTMLButtonElement} */ (
   requireElement("main-menu-start")
@@ -96,18 +119,120 @@ const mainMenuCloseButton = /** @type {HTMLButtonElement} */ (
 
 /** @type {import("../types.js").GamePhase} */
 let currentPhase = "lobby";
+let lobbyPlayerCount = 0;
+/** @type {import("../types.js").LobbyPlayer[]} */
+let latestLobbyPlayers = [];
+/** @type {import("../types.js").LobbyMapOption[]} */
+let latestLobbyMaps = [];
+let latestSelectedMapId = "random";
 
-function syncMainMenuButtons() {
+function renderLobbyMaps() {
+  lobbyMapsElement.innerHTML = "";
+  const mapOptions = [
+    { id: "random", name: "Random" },
+    ...latestLobbyMaps,
+  ];
+  for (const mapOption of mapOptions) {
+    const mapButton = document.createElement("button");
+    mapButton.type = "button";
+    mapButton.className = "map-pill";
+    const isSelected = mapOption.id === latestSelectedMapId;
+    mapButton.classList.toggle("selected", isSelected);
+    mapButton.setAttribute("aria-pressed", String(isSelected));
+    mapButton.textContent = mapOption.name;
+    mapButton.addEventListener("click", () => {
+      controller.sendMainControllerMessage({
+        type: "main_select_map",
+        mapId: mapOption.id,
+      });
+    });
+    lobbyMapsElement.appendChild(mapButton);
+  }
+}
+
+/** @param {import("../types.js").LobbyPlayer[]} players */
+function renderLobbyPlayers(players) {
+  const canPickGhost =
+    controller.isMainController() && currentPhase === "lobby";
+  lobbyPlayersElement.innerHTML = "";
+  for (const player of players) {
+    const element = document.createElement(canPickGhost ? "button" : "span");
+    if (element instanceof HTMLButtonElement) {
+      element.type = "button";
+      element.style.cursor = "pointer";
+      element.style.touchAction = "manipulation";
+      element.style.color = "#f8fafc";
+      element.style.fontFamily = "inherit";
+      element.addEventListener("click", () => {
+        controller.sendMainControllerMessage({
+          type: "main_select_ghost",
+          playerId: player.playerId,
+        });
+      });
+    }
+    Object.assign(element.style, {
+      padding: "6px 13px",
+      borderRadius: "999px",
+      background: player.isGhost ? "rgba(168, 85, 247, 0.28)" : "#241f38",
+      border: `2px solid ${player.color}`,
+      fontWeight: "700",
+      fontSize: "0.9rem",
+    });
+    element.textContent = player.isGhost
+      ? `👻 Ghost: ${player.name}`
+      : player.name;
+    lobbyPlayersElement.appendChild(element);
+  }
+}
+
+function updateHostControls() {
+  const isMainController = controller.isMainController();
   const isLobby = currentPhase === "lobby";
   const isEnded = currentPhase === "ended";
+  const hasEnoughPlayers = lobbyPlayerCount >= 2;
+  const startDisabled = isLobby && !hasEnoughPlayers;
+  const selectedGhost = latestLobbyPlayers.find((player) => player.isGhost);
+
   mainMenuStartButton.classList.toggle("hidden", !isLobby && !isEnded);
   mainMenuStartButton.textContent = isEnded ? "Play Again" : "Start Game";
+  mainMenuStartButton.disabled = startDisabled;
   mainMenuRandomGhostButton.classList.toggle("hidden", !isLobby);
+  mainMenuRandomGhostButton.disabled = startDisabled;
   mainMenuLobbyButton.classList.toggle("hidden", isLobby);
+
+  lobbyHostActions.classList.toggle("hidden", !isMainController || !isLobby);
+  lobbyStartButton.disabled = startDisabled;
+  lobbyRandomGhostButton.disabled = startDisabled;
+
+  winnerHostActions.classList.toggle("hidden", !isMainController || !isEnded);
+  mainMenuButton.setVisible(!isLobby && !isEnded);
+
+  if (isLobby) {
+    renderLobbyPlayers(latestLobbyPlayers);
+    if (isMainController) {
+      renderLobbyMaps();
+    }
+    lobbyWaitTitle.textContent = isMainController
+      ? hasEnoughPlayers
+        ? "Ready to Haunt!"
+        : "Waiting for players..."
+      : "Waiting for host to start...";
+    if (!hasEnoughPlayers) {
+      lobbyWaitSubtitle.textContent = `${lobbyPlayerCount} / 2 players needed to start`;
+    } else if (isMainController) {
+      lobbyWaitSubtitle.textContent = selectedGhost
+        ? `👻 ${selectedGhost.name} is the Ghost — tap a player to change`
+        : "Tap a player below to pick the Ghost (or Random)";
+    } else {
+      lobbyWaitSubtitle.textContent = selectedGhost
+        ? `👻 ${selectedGhost.name} is the Ghost`
+        : `${lobbyPlayerCount} players ready`;
+    }
+  }
 }
 
 function openMainMenu() {
-  syncMainMenuButtons();
+  updateHostControls();
   mainMenuModal.classList.remove("hidden");
 }
 
@@ -115,28 +240,30 @@ function closeMainMenu() {
   mainMenuModal.classList.add("hidden");
 }
 
-mountMainControllerMenuButton({
+const mainMenuButton = mountMainControllerMenuButton({
   controller,
   onOpenMenu: openMainMenu,
 });
+mainMenuButton.setVisible(false);
 
 controller.onMainControllerChange((isMainController) => {
   if (!isMainController) {
     closeMainMenu();
   }
+  updateHostControls();
 });
 
 mainMenuStartButton.addEventListener("click", () => {
-  controller.send({ type: "main_start_game" });
+  controller.sendMainControllerMessage({ type: "main_start_game" });
   closeMainMenu();
 });
 
 mainMenuRandomGhostButton.addEventListener("click", () => {
-  controller.send({ type: "main_random_ghost" });
+  controller.sendMainControllerMessage({ type: "main_random_ghost" });
 });
 
 mainMenuLobbyButton.addEventListener("click", () => {
-  controller.send({ type: "main_return_to_lobby" });
+  controller.sendMainControllerMessage({ type: "main_return_to_lobby" });
   closeMainMenu();
 });
 
@@ -151,6 +278,30 @@ mainMenuModal.addEventListener("click", (event) => {
   if (event.target === mainMenuModal) {
     closeMainMenu();
   }
+});
+
+lobbyStartButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "main_start_game" });
+});
+
+lobbyRandomGhostButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "main_random_ghost" });
+});
+
+lobbyLauncherButton.addEventListener("click", () => {
+  controller.returnToLauncher();
+});
+
+winnerPlayAgainButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "main_start_game" });
+});
+
+winnerLobbyButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "main_return_to_lobby" });
+});
+
+winnerLauncherButton.addEventListener("click", () => {
+  controller.returnToLauncher();
 });
 
 controller.onNameChange((name) => {
@@ -182,22 +333,20 @@ if (fullscreenButton && document.documentElement?.requestFullscreen) {
 controller.onMessage((message) => {
   if (message.type === "lobby_state") {
     currentPhase = "lobby";
-    syncMainMenuButtons();
+    latestLobbyPlayers = message.players ?? [];
+    latestLobbyMaps = message.maps ?? [];
+    latestSelectedMapId = message.selectedMapId ?? "random";
+    lobbyPlayerCount = latestLobbyPlayers.length;
     lobbyWait.style.display = "flex";
     setWaitingUI(true);
     resetToWaiting("Lobby");
-    lobbyPlayersElement.innerHTML = (message.players ?? [])
-      .map(
-        (player) =>
-          `<span style="padding: 5px 12px; border-radius: 999px; background: #241f38; border: 2px solid ${player.color}; font-weight: 600; font-size: 0.9rem;">${player.isGhost ? `Ghost: ${player.name}` : player.name}</span>`
-      )
-      .join("");
+    updateHostControls();
     return;
   }
 
   if (message.type === "resume_game") {
     currentPhase = "playing";
-    syncMainMenuButtons();
+    updateHostControls();
     lobbyWait.style.display = "none";
     setWaitingUI(false);
     return;
@@ -205,16 +354,18 @@ controller.onMessage((message) => {
 
   if (message.type === "waiting_next_game") {
     currentPhase = "playing";
-    syncMainMenuButtons();
+    updateHostControls();
     lobbyWait.style.display = "flex";
     setWaitingUI(true);
+    lobbyWaitTitle.textContent = "Game in progress";
+    lobbyWaitSubtitle.textContent = "Waiting for next round...";
     lobbyPlayersElement.innerHTML = "";
     resetToWaiting("Game in progress — waiting for next round...");
     return;
   }
 
   currentPhase = message.phase;
-  syncMainMenuButtons();
+  updateHostControls();
   lobbyWait.style.display = "none";
   setWaitingUI(false);
   if (message.countdown > 0) {

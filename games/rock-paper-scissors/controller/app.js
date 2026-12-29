@@ -15,6 +15,23 @@ const statusHeadline = document.getElementById("status-headline");
 const statusSubtitle = document.getElementById("status-subtitle");
 const statusBattleSlot = document.getElementById("status-battle-slot");
 const changeNameButton = document.getElementById("change-name-button");
+const statusHostActions = document.getElementById("status-host-actions");
+const statusLobbyOptions = document.getElementById("status-lobby-options");
+const statusModeSelector = document.getElementById("status-mode-selector");
+const statusVsComputerOptions = document.getElementById(
+  "status-vs-computer-options"
+);
+const statusEliminationSelector = document.getElementById(
+  "status-elimination-selector"
+);
+const statusTournamentOptions = document.getElementById(
+  "status-tournament-options"
+);
+const statusPacingSelector = document.getElementById("status-pacing-selector");
+const statusFinalsSelector = document.getElementById("status-finals-selector");
+const statusStartButton = document.getElementById("status-start-button");
+const statusLobbyButton = document.getElementById("status-lobby-button");
+const statusLauncherButton = document.getElementById("status-launcher-button");
 
 const pickView = document.getElementById("pick-view");
 const pickRoundLabel = document.getElementById("pick-round-label");
@@ -51,22 +68,92 @@ let countdownTimer = null;
 let hasLockedCurrentPick = false;
 let currentScreen = "lobby";
 let currentLobbyMode = "vs_computer";
+let currentEliminationRule = "losers_only";
+let currentEarlyRoundPacing = "synced";
+let currentFinalsFormat = "best_of_3_final";
+let lobbyPlayerCount = 0;
 
-function syncMainMenuButtons() {
+function setActivePill(container, dataAttribute, selectedValue) {
+  for (const button of container.querySelectorAll(".lobby-pill-button")) {
+    button.classList.toggle(
+      "active",
+      button.getAttribute(dataAttribute) === selectedValue
+    );
+  }
+}
+
+function updateHostControls() {
+  const isMainController = controller.isMainController();
   const isLobby = currentScreen === "lobby";
   const isChampion = currentScreen === "champion";
-  mainMenuStartButton.classList.toggle("hidden", !isLobby && !isChampion);
-  mainMenuStartButton.textContent = isChampion ? "Play Again" : "Start Showdown";
-  mainMenuToggleModeButton.classList.toggle("hidden", !isLobby);
-  mainMenuToggleModeButton.textContent =
+  const startLabel = isChampion ? "Play Again" : "Start Showdown";
+  const startDisabled = isLobby && lobbyPlayerCount < 2;
+  const modeButtonLabel =
     currentLobbyMode === "tournament"
       ? "Mode: Tournament (Switch)"
       : "Mode: Vs. Computer (Switch)";
+
+  mainMenuStartButton.classList.toggle("hidden", !isLobby && !isChampion);
+  mainMenuStartButton.textContent = startLabel;
+  mainMenuStartButton.disabled = startDisabled;
+  mainMenuToggleModeButton.classList.toggle("hidden", !isLobby);
+  mainMenuToggleModeButton.textContent = modeButtonLabel;
   mainMenuLobbyButton.classList.toggle("hidden", isLobby);
+
+  const showStatusHostActions = isMainController && (isLobby || isChampion);
+  statusHostActions.classList.toggle("hidden", !showStatusHostActions);
+  statusLobbyOptions.classList.toggle("hidden", !isLobby);
+  statusBadge.style.cursor = isMainController && isLobby ? "pointer" : "";
+  statusBadge.style.touchAction =
+    isMainController && isLobby ? "manipulation" : "";
+  statusStartButton.textContent = startLabel;
+  statusStartButton.disabled = startDisabled;
+  statusLobbyButton.classList.toggle("hidden", !isChampion);
+  mainMenuButton.setVisible(!isLobby && !isChampion);
+
+  if (isLobby) {
+    setActivePill(statusModeSelector, "data-mode", currentLobbyMode);
+    setActivePill(
+      statusEliminationSelector,
+      "data-rule",
+      currentEliminationRule
+    );
+    setActivePill(
+      statusPacingSelector,
+      "data-pacing",
+      currentEarlyRoundPacing
+    );
+    setActivePill(statusFinalsSelector, "data-finals", currentFinalsFormat);
+
+    statusVsComputerOptions.classList.toggle(
+      "hidden",
+      currentLobbyMode !== "vs_computer"
+    );
+    statusTournamentOptions.classList.toggle(
+      "hidden",
+      currentLobbyMode !== "tournament"
+    );
+
+    const modeDisplayName =
+      currentLobbyMode === "tournament" ? "Tournament Bracket" : "Vs. Computer";
+    statusHeadline.textContent = isMainController
+      ? lobbyPlayerCount >= 2
+        ? "Ready for Showdown!"
+        : "Waiting for players..."
+      : playerName
+        ? `Ready, ${playerName}!`
+        : "Waiting for host to start...";
+    statusSubtitle.textContent =
+      lobbyPlayerCount >= 2
+        ? isMainController
+          ? `${modeDisplayName} · ${lobbyPlayerCount} players joined`
+          : `${modeDisplayName} (${lobbyPlayerCount} joined) — waiting for host to start!`
+        : `${modeDisplayName} · ${lobbyPlayerCount} / 2 players needed to start`;
+  }
 }
 
 function openMainMenu() {
-  syncMainMenuButtons();
+  updateHostControls();
   mainMenuModal.classList.remove("hidden");
 }
 
@@ -74,32 +161,40 @@ function closeMainMenu() {
   mainMenuModal.classList.add("hidden");
 }
 
-mountMainControllerMenuButton({
+const mainMenuButton = mountMainControllerMenuButton({
   controller,
   onOpenMenu: openMainMenu,
 });
+mainMenuButton.setVisible(false);
 
 controller.onMainControllerChange((isMainController) => {
   if (!isMainController) {
     closeMainMenu();
   }
+  updateHostControls();
 });
 
-mainMenuStartButton.addEventListener("click", () => {
-  controller.send({
+function handleStartOrPlayAgain() {
+  controller.sendMainControllerMessage({
     type: currentScreen === "champion" ? "main_play_again" : "main_start_game",
   });
+}
+
+function handleToggleLobbyMode() {
+  const nextMode =
+    currentLobbyMode === "tournament" ? "vs_computer" : "tournament";
+  controller.sendMainControllerMessage({ type: "main_set_mode", mode: nextMode });
+}
+
+mainMenuStartButton.addEventListener("click", () => {
+  handleStartOrPlayAgain();
   closeMainMenu();
 });
 
-mainMenuToggleModeButton.addEventListener("click", () => {
-  const nextMode =
-    currentLobbyMode === "tournament" ? "vs_computer" : "tournament";
-  controller.send({ type: "main_set_mode", mode: nextMode });
-});
+mainMenuToggleModeButton.addEventListener("click", handleToggleLobbyMode);
 
 mainMenuLobbyButton.addEventListener("click", () => {
-  controller.send({ type: "main_return_to_lobby" });
+  controller.sendMainControllerMessage({ type: "main_return_to_lobby" });
   closeMainMenu();
 });
 
@@ -114,6 +209,77 @@ mainMenuModal.addEventListener("click", (event) => {
   if (event.target === mainMenuModal) {
     closeMainMenu();
   }
+});
+
+statusStartButton.addEventListener("click", handleStartOrPlayAgain);
+
+statusBadge.addEventListener("click", () => {
+  if (!controller.isMainController() || currentScreen !== "lobby") return;
+  controller.vibrate(18);
+  controller.sendMainControllerMessage({ type: "main_easter_egg_tap" });
+});
+
+statusModeSelector.addEventListener("click", (event) => {
+  const button = event.target.closest(".lobby-pill-button");
+  if (!button) return;
+  const mode = button.dataset.mode;
+  if (mode !== "vs_computer" && mode !== "tournament") return;
+  controller.vibrate(15);
+  controller.sendMainControllerMessage({ type: "main_set_mode", mode });
+});
+
+statusEliminationSelector.addEventListener("click", (event) => {
+  const button = event.target.closest(".lobby-pill-button");
+  if (!button) return;
+  const eliminationRule = button.dataset.rule;
+  if (eliminationRule !== "losers_only" && eliminationRule !== "losers_and_ties") {
+    return;
+  }
+  controller.vibrate(15);
+  controller.sendMainControllerMessage({
+    type: "main_set_elimination_rule",
+    eliminationRule,
+  });
+});
+
+statusPacingSelector.addEventListener("click", (event) => {
+  const button = event.target.closest(".lobby-pill-button");
+  if (!button) return;
+  const earlyRoundPacing = button.dataset.pacing;
+  if (earlyRoundPacing !== "synced" && earlyRoundPacing !== "per_match") {
+    return;
+  }
+  controller.vibrate(15);
+  controller.sendMainControllerMessage({
+    type: "main_set_pacing",
+    earlyRoundPacing,
+  });
+});
+
+statusFinalsSelector.addEventListener("click", (event) => {
+  const button = event.target.closest(".lobby-pill-button");
+  if (!button) return;
+  const finalsFormat = button.dataset.finals;
+  if (
+    finalsFormat !== "best_of_1" &&
+    finalsFormat !== "best_of_3_final" &&
+    finalsFormat !== "best_of_3_semis_and_final"
+  ) {
+    return;
+  }
+  controller.vibrate(15);
+  controller.sendMainControllerMessage({
+    type: "main_set_finals_format",
+    finalsFormat,
+  });
+});
+
+statusLobbyButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "main_return_to_lobby" });
+});
+
+statusLauncherButton.addEventListener("click", () => {
+  controller.returnToLauncher();
 });
 
 function showView(targetView) {
@@ -197,9 +363,9 @@ changeNameButton.addEventListener("click", () => {
 
 controller.onNameChange((name) => {
   playerName = name;
-  if (name && !statusView.classList.contains("hidden")) {
-    statusHeadline.textContent = `Ready, ${name}!`;
+  if (name && currentScreen === "lobby") {
     changeNameButton.classList.remove("hidden");
+    updateHostControls();
   }
 });
 
@@ -212,7 +378,26 @@ controller.onMessage((message) => {
       hasLockedCurrentPick = false;
       currentScreen = "lobby";
       currentLobbyMode = message.mode === "tournament" ? "tournament" : "vs_computer";
-      syncMainMenuButtons();
+      if (
+        message.eliminationRule === "losers_only" ||
+        message.eliminationRule === "losers_and_ties"
+      ) {
+        currentEliminationRule = message.eliminationRule;
+      }
+      if (
+        message.earlyRoundPacing === "synced" ||
+        message.earlyRoundPacing === "per_match"
+      ) {
+        currentEarlyRoundPacing = message.earlyRoundPacing;
+      }
+      if (
+        message.finalsFormat === "best_of_1" ||
+        message.finalsFormat === "best_of_3_final" ||
+        message.finalsFormat === "best_of_3_semis_and_final"
+      ) {
+        currentFinalsFormat = message.finalsFormat;
+      }
+      lobbyPlayerCount = message.playerCount ?? 0;
       document.body.classList.toggle(
         "lizard-spock-active",
         Boolean(message.lizardSpockEnabled)
@@ -220,15 +405,9 @@ controller.onMessage((message) => {
       statusBadge.textContent = message.lizardSpockEnabled
         ? "ROCK PAPER SCISSORS LIZARD SPOCK"
         : "ROCK PAPER SCISSORS";
-      statusHeadline.textContent = playerName
-        ? `Ready, ${playerName}!`
-        : "In the Lobby";
-      statusSubtitle.textContent =
-        message.mode === "tournament"
-          ? `Tournament Bracket (${message.playerCount ?? 0} joined) — watch the TV to begin!`
-          : `Vs. Computer (${message.playerCount ?? 0} joined) — watch the TV to begin!`;
       statusBattleSlot.classList.add("hidden");
       changeNameButton.classList.toggle("hidden", !playerName);
+      updateHostControls();
       showView(statusView);
       return;
     }
@@ -236,7 +415,7 @@ controller.onMessage((message) => {
     case "pick": {
       hasLockedCurrentPick = false;
       currentScreen = "playing";
-      syncMainMenuButtons();
+      updateHostControls();
       document.body.classList.toggle(
         "lizard-spock-active",
         Boolean(message.lizardSpockEnabled)
@@ -300,7 +479,7 @@ controller.onMessage((message) => {
     case "spectator_result": {
       clearCountdownTimer();
       currentScreen = "playing";
-      syncMainMenuButtons();
+      updateHostControls();
       statusBadge.textContent = "CENTER STAGE";
       statusHeadline.textContent = message.headline ?? "SHOWDOWN!";
       statusSubtitle.textContent = message.summary ?? "";
@@ -321,7 +500,7 @@ controller.onMessage((message) => {
     case "spectating": {
       clearCountdownTimer();
       currentScreen = "playing";
-      syncMainMenuButtons();
+      updateHostControls();
       statusBadge.textContent = "ARENA LIVE";
       statusHeadline.textContent = message.headline ?? "Watching Arena";
       statusSubtitle.textContent =
@@ -335,7 +514,7 @@ controller.onMessage((message) => {
     case "champion": {
       clearCountdownTimer();
       currentScreen = "champion";
-      syncMainMenuButtons();
+      updateHostControls();
       statusBadge.textContent = "ARENA CHAMPION";
       statusHeadline.textContent = message.championName ?? "Champion!";
       statusSubtitle.textContent = message.subtitle ?? "Match complete!";

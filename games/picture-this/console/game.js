@@ -572,11 +572,10 @@ consoleClient.onPlayerLeave(() => {
   }
 });
 
-consoleClient.onMessage((playerId, message) => {
+consoleClient.onMainControllerMessage((message) => {
   if (!message || typeof message !== "object") return;
 
   if (message.type === "host_start_match") {
-    if (playerId !== consoleClient.getMainControllerId()) return;
     if (phase === "lobby") {
       startMatch();
     }
@@ -584,7 +583,6 @@ consoleClient.onMessage((playerId, message) => {
   }
 
   if (message.type === "host_start_first_step") {
-    if (playerId !== consoleClient.getMainControllerId()) return;
     if (phase === "intro") {
       startStep(0);
     }
@@ -592,7 +590,6 @@ consoleClient.onMessage((playerId, message) => {
   }
 
   if (message.type === "host_advance_step") {
-    if (playerId !== consoleClient.getMainControllerId()) return;
     if (phase === "step") {
       commitStepAndAdvance();
     }
@@ -600,7 +597,6 @@ consoleClient.onMessage((playerId, message) => {
   }
 
   if (message.type === "host_showcase_next") {
-    if (playerId !== consoleClient.getMainControllerId()) return;
     if (phase === "showcase") {
       advanceShowcase();
     }
@@ -608,7 +604,6 @@ consoleClient.onMessage((playerId, message) => {
   }
 
   if (message.type === "host_showcase_previous") {
-    if (playerId !== consoleClient.getMainControllerId()) return;
     if (phase === "showcase") {
       rewindShowcase();
     }
@@ -616,12 +611,14 @@ consoleClient.onMessage((playerId, message) => {
   }
 
   if (message.type === "host_return_to_lobby") {
-    if (playerId !== consoleClient.getMainControllerId()) return;
     if (phase !== "lobby") {
       returnToLobby();
     }
-    return;
   }
+});
+
+consoleClient.onMessage((playerId, message) => {
+  if (!message || typeof message !== "object") return;
 
   if (phase !== "step" || !activePlayerIds.includes(playerId)) return;
 

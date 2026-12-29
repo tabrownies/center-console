@@ -35,6 +35,8 @@ const PLAYER_COLORS = [
 const REVEAL_VOTES_BEAT_MILLISECONDS = 4800;
 const REVEAL_AUTHOR_BEAT_MILLISECONDS = 6800;
 const MAXIMUM_DELTA_SECONDS = 0.1;
+const VALID_TARGET_SCORES = new Set([10, 15, 20, 40, 50]);
+const VALID_TOTAL_ROUNDS = new Set([3, 4, 5]);
 
 /**
  * @param {string} id
@@ -600,6 +602,7 @@ function stepRevealForward() {
  * @param {string} playerId
  */
 function syncController(playerId) {
+  const wordDeckProgress = wordDeck.getProgress();
   const waitingPlayer = waitingPlayers.get(playerId);
   if (waitingPlayer) {
     consoleClient.send(playerId, {
@@ -623,6 +626,9 @@ function syncController(playerId) {
       activePlayerCount: sessionPlayers.size,
       readingIndex: 0,
       readingTotalCount: 0,
+      readingPaused: false,
+      playedWordsCount: wordDeckProgress.playedCount,
+      totalWordsCount: wordDeckProgress.totalCount,
       votingOptions: [],
       hasVoted: false,
       lockedOptionId: null,
@@ -660,6 +666,9 @@ function syncController(playerId) {
       activePlayerCount: sessionPlayers.size,
       readingIndex: 0,
       readingTotalCount: 0,
+      readingPaused: false,
+      playedWordsCount: wordDeckProgress.playedCount,
+      totalWordsCount: wordDeckProgress.totalCount,
       votingOptions: [],
       hasVoted: false,
       lockedOptionId: null,
@@ -694,6 +703,9 @@ function syncController(playerId) {
       activePlayerCount: snapshot.players.length,
       readingIndex: snapshot.readingIndex,
       readingTotalCount: snapshot.options.length,
+      readingPaused: snapshot.readingPaused,
+      playedWordsCount: wordDeckProgress.playedCount,
+      totalWordsCount: wordDeckProgress.totalCount,
       votingOptions: [],
       hasVoted: false,
       lockedOptionId: null,
@@ -734,6 +746,9 @@ function syncController(playerId) {
     activePlayerCount: snapshot.players.length,
     readingIndex: snapshot.readingIndex,
     readingTotalCount: snapshot.options.length,
+    readingPaused: snapshot.readingPaused,
+    playedWordsCount: wordDeckProgress.playedCount,
+    totalWordsCount: wordDeckProgress.totalCount,
     votingOptions:
       snapshot.phase === EnginePhaseValue.VOTING
         ? engine.getVotingOptionsForPlayer(playerId)
@@ -904,51 +919,79 @@ consoleClient.onPlayerLeave((playerId) => {
   syncAllControllers();
 });
 
-consoleClient.onMessage((playerId, message) => {
-  if (message.type === "host_action") {
-    if (playerId !== consoleClient.getMainControllerId()) {
-      return;
-    }
-    consoleClient.audio.unlock();
-    if (message.action === "start_game") {
-      if (!engine || engine.phase === EnginePhaseValue.GAME_OVER) {
-        startNewGame();
-      }
-      return;
-    }
-    if (message.action === "return_to_lobby") {
-      if (engine) {
-        returnToLobby();
-      }
-      return;
-    }
-    if (!engine) {
-      return;
-    }
-    if (
-      message.action === "next_round" &&
-      engine.phase === EnginePhaseValue.ROUND_SUMMARY
-    ) {
-      startNextWordRound();
-    } else if (
-      message.action === "advance_reading" &&
-      engine.phase === EnginePhaseValue.READING
-    ) {
-      const result = engine.advanceReading();
-      if (result.enteredVoting) {
-        audio.playVotingOpen();
-      }
-      renderActiveStage();
-      syncAllControllers();
-    } else if (
-      message.action === "advance_reveal" &&
-      engine.phase === EnginePhaseValue.REVEALING
-    ) {
-      stepRevealForward();
+consoleClient.onMainControllerMessage((message) => {
+  if (message.type !== "host_action") {
+    return;
+  }
+  consoleClient.audio.unlock();
+  if (message.action === "start_game") {
+    if (!engine || engine.phase === EnginePhaseValue.GAME_OVER) {
+      startNewGame();
     }
     return;
   }
+  if (message.action === "return_to_lobby") {
+    if (engine) {
+      returnToLobby();
+    }
+    return;
+  }
+  if (message.action === "set_mode") {
+    if (!engine) {
+      setSelectedMode(message.mode);
+    }
+    return;
+  }
+  if (message.action === "set_target_score") {
+    if (!engine) {
+      setSelectedTargetScore(message.targetScore);
+    }
+    return;
+  }
+  if (message.action === "set_total_rounds") {
+    if (!engine) {
+      setSelectedTotalRounds(message.totalRounds);
+    }
+    return;
+  }
+  if (message.action === "reset_words") {
+    if (!engine) {
+      resetPlayedWords();
+    }
+    return;
+  }
+  if (!engine) {
+    return;
+  }
+  if (
+    message.action === "next_round" &&
+    engine.phase === EnginePhaseValue.ROUND_SUMMARY
+  ) {
+    startNextWordRound();
+  } else if (
+    message.action === "advance_reading" &&
+    engine.phase === EnginePhaseValue.READING
+  ) {
+    const result = engine.advanceReading();
+    if (result.enteredVoting) {
+      audio.playVotingOpen();
+    }
+    renderActiveStage();
+    syncAllControllers();
+  } else if (
+    message.action === "toggle_reading_pause" &&
+    engine.phase === EnginePhaseValue.READING
+  ) {
+    toggleReadingPause();
+  } else if (
+    message.action === "advance_reveal" &&
+    engine.phase === EnginePhaseValue.REVEALING
+  ) {
+    stepRevealForward();
+  }
+});
 
+consoleClient.onMessage((playerId, message) => {
   if (!engine) {
     return;
   }
@@ -994,50 +1037,95 @@ consoleClient.onMessage((playerId, message) => {
   }
 });
 
+/**
+ * @param {string} mode
+ */
+function setSelectedMode(mode) {
+  if (mode !== GameModeValue.TARGET_SCORE && mode !== GameModeValue.FIXED_ROUNDS) {
+    return;
+  }
+  selectedMode = mode;
+  for (const candidate of modeChoiceButtons) {
+    candidate.classList.toggle(
+      "selected",
+      candidate.getAttribute("data-mode") === selectedMode
+    );
+  }
+  targetOptionsRow.style.display =
+    selectedMode === GameModeValue.TARGET_SCORE ? "flex" : "none";
+  roundsOptionsRow.style.display =
+    selectedMode === GameModeValue.FIXED_ROUNDS ? "flex" : "none";
+  syncAllControllers();
+}
+
+/**
+ * @param {number} targetScore
+ */
+function setSelectedTargetScore(targetScore) {
+  if (!VALID_TARGET_SCORES.has(targetScore)) {
+    return;
+  }
+  selectedTargetScore = targetScore;
+  for (const candidate of targetChoiceButtons) {
+    candidate.classList.toggle(
+      "selected",
+      Number(candidate.getAttribute("data-target")) === selectedTargetScore
+    );
+  }
+  syncAllControllers();
+}
+
+/**
+ * @param {number} totalRounds
+ */
+function setSelectedTotalRounds(totalRounds) {
+  if (!VALID_TOTAL_ROUNDS.has(totalRounds)) {
+    return;
+  }
+  selectedTotalRounds = totalRounds;
+  for (const candidate of roundsChoiceButtons) {
+    candidate.classList.toggle(
+      "selected",
+      Number(candidate.getAttribute("data-rounds")) === selectedTotalRounds
+    );
+  }
+  syncAllControllers();
+}
+
+function resetPlayedWords() {
+  wordDeck.resetPlayed();
+  renderLobby();
+  syncAllControllers();
+}
+
+function toggleReadingPause() {
+  if (!engine || engine.phase !== EnginePhaseValue.READING) {
+    return;
+  }
+  engine.toggleReadingPaused();
+  renderActiveStage();
+  syncAllControllers();
+}
+
 // Mode selector bindings
 for (const button of modeChoiceButtons) {
   button.addEventListener("click", () => {
     const mode = button.getAttribute("data-mode");
-    if (mode !== GameModeValue.TARGET_SCORE && mode !== GameModeValue.FIXED_ROUNDS) {
-      return;
+    if (mode) {
+      setSelectedMode(mode);
     }
-    selectedMode = mode;
-    for (const candidate of modeChoiceButtons) {
-      candidate.classList.toggle("selected", candidate === button);
-    }
-    targetOptionsRow.style.display =
-      selectedMode === GameModeValue.TARGET_SCORE ? "flex" : "none";
-    roundsOptionsRow.style.display =
-      selectedMode === GameModeValue.FIXED_ROUNDS ? "flex" : "none";
-    syncAllControllers();
   });
 }
 
 for (const button of targetChoiceButtons) {
   button.addEventListener("click", () => {
-    const target = Number(button.getAttribute("data-target"));
-    if (!Number.isFinite(target) || target <= 0) {
-      return;
-    }
-    selectedTargetScore = target;
-    for (const candidate of targetChoiceButtons) {
-      candidate.classList.toggle("selected", candidate === button);
-    }
-    syncAllControllers();
+    setSelectedTargetScore(Number(button.getAttribute("data-target")));
   });
 }
 
 for (const button of roundsChoiceButtons) {
   button.addEventListener("click", () => {
-    const rounds = Number(button.getAttribute("data-rounds"));
-    if (!Number.isFinite(rounds) || rounds <= 0) {
-      return;
-    }
-    selectedTotalRounds = rounds;
-    for (const candidate of roundsChoiceButtons) {
-      candidate.classList.toggle("selected", candidate === button);
-    }
-    syncAllControllers();
+    setSelectedTotalRounds(Number(button.getAttribute("data-rounds")));
   });
 }
 
@@ -1060,16 +1148,11 @@ playLobbyButton.addEventListener("click", returnToLobby);
 endLobbyButton.addEventListener("click", returnToLobby);
 
 resetWordsButton.addEventListener("click", () => {
-  wordDeck.resetPlayed();
-  renderLobby();
+  resetPlayedWords();
 });
 
 readingPauseButton.addEventListener("click", () => {
-  if (!engine || engine.phase !== EnginePhaseValue.READING) {
-    return;
-  }
-  engine.toggleReadingPaused();
-  renderActiveStage();
+  toggleReadingPause();
 });
 
 readingNextButton.addEventListener("click", () => {
@@ -1131,6 +1214,7 @@ renderLobby();
 void wordDeck.load().then(() => {
   if (!engine) {
     renderLobby();
+    syncAllControllers();
   }
 });
 audio.startMusic("lobby");

@@ -43,6 +43,7 @@ const STAGE_EXIT_TRANSITION_MILLISECONDS = 280;
 
 let state = null;
 let activeGameMeta = null;
+let mainControllerPlayerId = null;
 let splashShownAtMilliseconds = 0;
 let splashRevealTimer = null;
 let splashFallbackTimer = null;
@@ -322,6 +323,9 @@ async function launchGame(gameId) {
     version: result.gameVersion,
     qrCodeDataUrl: result.qrCodeDataUrl ?? null,
   };
+  if (result.mainControllerPlayerId !== undefined) {
+    mainControllerPlayerId = result.mainControllerPlayerId ?? null;
+  }
   splashCard.style.setProperty(
     "--splash-accent",
     result.gameAccent || clickedGame?.launcher?.accent || "#38bdf8"
@@ -340,6 +344,7 @@ async function launchGame(gameId) {
 }
 
 async function returnToLobby() {
+  if (!gameStage.classList.contains("active")) return;
   clearSplashTimers();
   gameStage.classList.remove("active");
   activeGameMeta = null;
@@ -403,6 +408,14 @@ window.addEventListener("message", async (event) => {
         },
         "*"
       );
+      gameSandboxFrame.contentWindow?.postMessage(
+        {
+          __ccBridge: true,
+          channel: "console",
+          message: { kind: "main_controller", playerId: mainControllerPlayerId },
+        },
+        "*"
+      );
       revealLoadedGame();
     }
   }
@@ -429,6 +442,8 @@ desktop.onHostBridgeMessage((message) => {
     playersById.delete(message.playerId);
     latencyByPlayerId.delete(message.playerId);
     renderRoster();
+  } else if (message.kind === "main_controller") {
+    mainControllerPlayerId = message.playerId ?? null;
   } else if (message.kind === "latency_results") {
     for (const entry of message.results ?? []) {
       latencyByPlayerId.set(entry.playerId, entry.roundTripMilliseconds);
@@ -611,6 +626,7 @@ desktop.onMenuAction((action) => {
 
 // Initialize
 state = await desktop.getBootstrapState();
+mainControllerPlayerId = state.mainControllerPlayerId ?? null;
 applySettingsToUi(state.settings);
 for (const player of state.players ?? []) {
   playersById.set(player.playerId, player.name);

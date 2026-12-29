@@ -35,6 +35,16 @@ const screens = {
 const waitTitle = requireElement("wait-title");
 const waitSubtitle = requireElement("wait-subtitle");
 const lobbyPlayersElement = requireElement("lobby-players");
+const waitHostActions = requireElement("wait-host-actions");
+const waitStartButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-start-button")
+);
+const waitLobbyButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-lobby-button")
+);
+const waitLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-launcher-button")
+);
 const playerNameElement = requireElement("player-name");
 const shurikenPipsElement = requireElement("shuriken-pips");
 const statusBanner = requireElement("status-banner");
@@ -198,6 +208,34 @@ window.addEventListener("pointercancel", cancelThrowPad);
 let latestState = null;
 /** @type {import("../types.js").GamePhase} */
 let currentPhase = "lobby";
+let lobbyPlayerCount = 0;
+
+function updateHostControls() {
+  const isMainController = controller.isMainController();
+  const isLobby = currentPhase === "lobby";
+  const isMatchEnd = currentPhase === "match_end";
+  const hasEnoughPlayers = lobbyPlayerCount >= 2;
+  const startLabel = isMatchEnd ? "Play Again" : "Start Duel";
+  const startDisabled = isLobby && !hasEnoughPlayers;
+
+  const showWaitActions = isMainController && (isLobby || isMatchEnd);
+  waitHostActions.classList.toggle("hidden", !showWaitActions);
+  waitStartButton.textContent = startLabel;
+  waitStartButton.disabled = startDisabled;
+  waitLobbyButton.classList.toggle("hidden", !isMatchEnd);
+  mainMenuButton.setVisible(!isLobby && !isMatchEnd);
+
+  if (isLobby) {
+    waitTitle.textContent = isMainController
+      ? hasEnoughPlayers
+        ? "Ready to Duel!"
+        : "Waiting for players..."
+      : "Waiting for host to start...";
+    waitSubtitle.textContent = hasEnoughPlayers
+      ? `${lobbyPlayerCount} ninja monkeys ready`
+      : `${lobbyPlayerCount} / 2 ninja monkeys needed to start`;
+  }
+}
 
 /** @returns {HTMLDivElement} */
 function createHostMenuModal() {
@@ -270,12 +308,14 @@ function closeHostMenu() {
  * @param {string} background
  * @param {string} color
  * @param {() => void} onClick
+ * @param {boolean} [disabled]
  * @returns {HTMLButtonElement}
  */
-function createHostMenuButton(label, background, color, onClick) {
+function createHostMenuButton(label, background, color, onClick, disabled = false) {
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = label;
+  button.disabled = disabled;
   Object.assign(button.style, {
     width: "100%",
     padding: "12px 16px",
@@ -286,7 +326,8 @@ function createHostMenuButton(label, background, color, onClick) {
     color,
     fontSize: "0.98rem",
     fontWeight: "900",
-    cursor: "pointer",
+    cursor: disabled ? "not-allowed" : "pointer",
+    opacity: disabled ? "0.45" : "1",
     touchAction: "manipulation",
   });
   button.addEventListener("click", () => {
@@ -303,21 +344,27 @@ function openHostMenu() {
 
   if (currentPhase === "lobby") {
     actionContainer.appendChild(
-      createHostMenuButton("▶ Start Duel", "#facc15", "#1c1917", () => {
-        controller.send({ type: "host_start_match" });
-      })
+      createHostMenuButton(
+        "▶ Start Duel",
+        "#facc15",
+        "#1c1917",
+        () => {
+          controller.sendMainControllerMessage({ type: "host_start_match" });
+        },
+        lobbyPlayerCount < 2
+      )
     );
   } else {
     if (currentPhase === "match_end") {
       actionContainer.appendChild(
         createHostMenuButton("▶ Play Again", "#facc15", "#1c1917", () => {
-          controller.send({ type: "host_start_match" });
+          controller.sendMainControllerMessage({ type: "host_start_match" });
         })
       );
     }
     actionContainer.appendChild(
       createHostMenuButton("↩ Return to Game Lobby", "#22c55e", "#052e16", () => {
-        controller.send({ type: "host_return_lobby" });
+        controller.sendMainControllerMessage({ type: "host_return_lobby" });
       })
     );
   }
@@ -334,13 +381,27 @@ function openHostMenu() {
   hostMenuBackdrop.style.display = "flex";
 }
 
-mountMainControllerMenuButton({
+const mainMenuButton = mountMainControllerMenuButton({
   controller,
   onOpenMenu: openHostMenu,
 });
+mainMenuButton.setVisible(false);
 
 controller.onMainControllerChange((isMainController) => {
   if (!isMainController) closeHostMenu();
+  updateHostControls();
+});
+
+waitStartButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_start_match" });
+});
+
+waitLobbyButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_return_lobby" });
+});
+
+waitLauncherButton.addEventListener("click", () => {
+  controller.returnToLauncher();
 });
 
 controller.onMessage((message) => {
@@ -348,22 +409,22 @@ controller.onMessage((message) => {
 
   if (message.type === "lobby_state") {
     currentPhase = "lobby";
-    showWaiting(
-      "Waiting for host to start...",
-      `${(message.players ?? []).length} ninja monkeys ready`,
-      message.players ?? []
-    );
+    lobbyPlayerCount = (message.players ?? []).length;
+    showWaiting("", "", message.players ?? []);
+    updateHostControls();
     return;
   }
 
   if (message.type === "waiting_next_game") {
     currentPhase = "playing";
+    updateHostControls();
     showWaiting("Duel in progress", "Join when the next match starts!");
     return;
   }
 
   if (message.type === "ninja_state") {
     currentPhase = message.phase;
+    updateHostControls();
     if (message.phase === "match_end") {
       showWaiting(
         message.wins >= message.winsNeeded ? "🏆 GRANDMASTER NINJA!" : "Match Over",

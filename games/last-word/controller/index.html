@@ -33,6 +33,28 @@
           <button id="rename-button" class="rename-button" type="button">
             Change Name
           </button>
+          <div id="lobby-host-actions" class="host-actions-stack hidden">
+            <div class="host-goal-picker" role="group" aria-label="Win goal">
+              <span class="host-goal-label">Win Goal</span>
+              <div class="host-goal-pills">
+                <button class="goal-pill selected" data-goal="15" type="button" aria-pressed="true">
+                  15 pts
+                </button>
+                <button class="goal-pill" data-goal="20" type="button" aria-pressed="false">
+                  20 pts
+                </button>
+                <button class="goal-pill" data-goal="25" type="button" aria-pressed="false">
+                  25 pts
+                </button>
+              </div>
+            </div>
+            <button id="lobby-start-button" class="action-button submit-button" type="button">
+              Start Round
+            </button>
+            <button id="lobby-launcher-button" class="action-button host-danger-button" type="button">
+              Back to Game Launcher
+            </button>
+          </div>
         </div>
       </section>
 
@@ -106,6 +128,17 @@
           <span class="title-badge">Round Over</span>
           <h1 id="end-headline">—</h1>
           <p id="end-subtitle">Watch the TV for the next category!</p>
+          <div id="end-host-actions" class="host-actions-stack hidden">
+            <button id="end-next-round-button" class="action-button submit-button" type="button">
+              Next Round
+            </button>
+            <button id="end-lobby-button" class="action-button host-secondary-button" type="button">
+              Return to Game Lobby
+            </button>
+            <button id="end-launcher-button" class="action-button host-danger-button" type="button">
+              Back to Game Launcher
+            </button>
+          </div>
         </div>
       </section>
     </div>

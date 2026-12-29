@@ -94,10 +94,11 @@ export interface ControllerClient<
   ): () => void;
   returnToLauncher(): void;
   selectLauncherGame(gameId: string): void;
+  sendMainControllerMessage(payload: TControllerToConsoleMessage): void;
   mountMenuButton(
     onOpenMenu: () => void,
     options?: { label?: string }
-  ): { destroy: () => void };
+  ): { setVisible: (visible: boolean) => void; destroy: () => void };
   getSharedState<T = unknown>(): T | undefined;
   getPlayerState<T = unknown>(): T | undefined;
   onSharedStateChange<T = unknown>(callback: (state: T) => void): () => void;
@@ -184,9 +185,19 @@ export function createControllerClient<
   const isLauncherPage =
     typeof document !== "undefined" &&
     document.documentElement?.dataset?.ccPage === "launcher";
+  const urlGameParameter = (() => {
+    if (typeof location === "undefined") return undefined;
+    try {
+      const value = new URL(location.href).searchParams.get("game");
+      if (!value) return undefined;
+      return value === "launcher" ? null : value;
+    } catch {
+      return undefined;
+    }
+  })();
   let loadedGameId: string | null | undefined = isLauncherPage
     ? null
-    : undefined;
+    : urlGameParameter;
 
   let currentName: string | null = null;
   let desiredName: string | null = null;
@@ -823,6 +834,21 @@ export function createControllerClient<
     });
   }
 
+  // Periodic lightweight context check so phones that missed a one-shot reload
+  // broadcast (e.g. during a brief Wi-Fi blip or reconnect) still switch games.
+  if (!bridgeMode && typeof setInterval !== "undefined") {
+    setInterval(() => {
+      if (closed || pendingReload) return;
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState !== "visible"
+      ) {
+        return;
+      }
+      handleWake();
+    }, 4_000);
+  }
+
   const subscribe = <T>(listeners: Set<T>, callback: T) => {
     listeners.add(callback);
     return () => listeners.delete(callback);
@@ -854,6 +880,10 @@ export function createControllerClient<
     selectLauncherGame: (gameId) => {
       if (!mainController || !gameId) return;
       sendHostMessage({ kind: "launcher_select_game", gameId });
+    },
+    sendMainControllerMessage: (payload) => {
+      if (!mainController) return;
+      sendHostMessage({ kind: "main_controller_message", payload });
     },
     mountMenuButton: (onOpenMenu, buttonOptions) =>
       mountMainControllerMenuButton({

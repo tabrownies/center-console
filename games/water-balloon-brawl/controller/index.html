@@ -60,6 +60,16 @@
         font-weight: 700;
         font-size: 0.9rem;
       }
+      #wait-host-actions {
+        width: min(280px, 100%);
+        margin-top: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      #wait-host-actions.hidden {
+        display: none;
+      }
 
       /* ---------------- Active Game Pad (Portrait, Maximized Map) ---------------- */
       #screen-pad {
@@ -79,7 +89,7 @@
       }
       #pad-top {
         width: 100%;
-        padding: 0 8px;
+        padding: 0 calc(8px + var(--cc-main-menu-clearance, 0px)) 0 8px;
         display: flex;
         justify-content: space-between;
         align-items: center;
@@ -88,10 +98,18 @@
         font-size: 0.95rem;
         flex-shrink: 0;
       }
+      #player-name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        text-align: left;
+      }
       #balloon-pips {
         display: flex;
         gap: 6px;
         align-items: center;
+        flex-shrink: 0;
       }
       .balloon-pip {
         width: 16px;
@@ -343,6 +361,12 @@
           font-size: 0.84rem;
         }
       }
+      html.cc-main-menu-visible #screen-pad {
+        padding-top: max(10px, env(safe-area-inset-top));
+      }
+      html.cc-main-menu-visible #pad-top {
+        min-height: 36px;
+      }
 
       /* Main Controller Retro Menu Modal */
       #host-menu-backdrop {
@@ -414,6 +438,14 @@
         Connecting...
       </p>
       <div id="lobby-players" class="pill-row"></div>
+      <div id="wait-host-actions" class="hidden">
+        <button id="wait-start-button" type="button" class="host-menu-button">
+          Start Brawl
+        </button>
+        <button id="wait-launcher-button" type="button" class="host-menu-button danger">
+          Back to Game Launcher
+        </button>
+      </div>
     </section>
 
     <section id="screen-pad" class="screen">

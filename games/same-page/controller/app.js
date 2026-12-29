@@ -45,6 +45,13 @@ const scoreFooterValue = requireElement("score-footer-value");
 const waitTitle = requireElement("wait-title");
 const waitSubtitle = requireElement("wait-subtitle");
 const lobbyPlayersElement = requireElement("lobby-players");
+const waitHostActions = requireElement("wait-host-actions");
+const waitPrimaryButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-primary-button")
+);
+const waitLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-launcher-button")
+);
 const writeWheelCanvas = /** @type {HTMLCanvasElement} */ (
   requireElement("write-wheel")
 );
@@ -72,6 +79,13 @@ const ownWheelContext = requireCanvasContext(ownWheelCanvas);
 const scoreHeading = requireElement("score-heading");
 const scoreBig = requireElement("score-big");
 const scoreDetail = requireElement("score-detail");
+const scoreHostActions = requireElement("score-host-actions");
+const scorePlayAgainButton = /** @type {HTMLButtonElement} */ (
+  requireElement("score-play-again-button")
+);
+const scoreLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("score-launcher-button")
+);
 
 /** @type {Record<ControllerViewName, HTMLElement>} */
 const views = {
@@ -225,6 +239,68 @@ let latestMessageType = "lobby_state";
 let lobbyPlayerCount = 0;
 let latestStandingsIsFinal = false;
 
+function updateHostControls() {
+  const isMainController = controller.isMainController();
+  const isLobby = latestMessageType === "lobby_state";
+  const isIntro = latestMessageType === "intro";
+  const isFinalStandings =
+    latestMessageType === "standings" && latestStandingsIsFinal;
+
+  mainMenuButton.setVisible(!(isLobby || isFinalStandings));
+
+  waitHostActions.classList.toggle(
+    "hidden",
+    !(isMainController && (isLobby || isIntro))
+  );
+  if (isLobby) {
+    waitPrimaryButton.textContent = "Start Game";
+    waitPrimaryButton.disabled = lobbyPlayerCount < 3;
+    waitLauncherButton.classList.remove("hidden");
+    waitTitle.textContent = isMainController
+      ? lobbyPlayerCount >= 3
+        ? "Ready to Play!"
+        : "Waiting for players..."
+      : "Waiting for host to start...";
+    waitSubtitle.textContent =
+      lobbyPlayerCount >= 3
+        ? `${lobbyPlayerCount} players ready`
+        : `${lobbyPlayerCount} / 3 players needed to start`;
+  } else if (isIntro) {
+    waitPrimaryButton.textContent = "Start Round 1";
+    waitPrimaryButton.disabled = false;
+    waitLauncherButton.classList.add("hidden");
+  }
+
+  scoreHostActions.classList.toggle(
+    "hidden",
+    !(isMainController && isFinalStandings)
+  );
+}
+
+waitPrimaryButton.addEventListener("click", () => {
+  controller.vibrate(15);
+  if (latestMessageType === "lobby_state") {
+    controller.sendMainControllerMessage({ type: "host_action", action: "start_game" });
+  } else if (latestMessageType === "intro") {
+    controller.sendMainControllerMessage({ type: "host_action", action: "advance_phase" });
+  }
+});
+
+waitLauncherButton.addEventListener("click", () => {
+  controller.vibrate(15);
+  controller.returnToLauncher();
+});
+
+scorePlayAgainButton.addEventListener("click", () => {
+  controller.vibrate(15);
+  controller.sendMainControllerMessage({ type: "host_action", action: "return_to_lobby" });
+});
+
+scoreLauncherButton.addEventListener("click", () => {
+  controller.vibrate(15);
+  controller.returnToLauncher();
+});
+
 controller.onMessage((message) => {
   if (!message || typeof message !== "object") return;
   latestMessageType = message.type;
@@ -255,11 +331,8 @@ controller.onMessage((message) => {
   }
 
   if (message.type === "lobby_state") {
-    showWaiting(
-      "Waiting for host to start...",
-      `${(message.players ?? []).length} players ready`,
-      message.players ?? []
-    );
+    showWaiting("", "", message.players ?? []);
+    updateHostControls();
     return;
   }
 
@@ -268,6 +341,7 @@ controller.onMessage((message) => {
       "Game in progress",
       "You'll be able to join when the next game starts!"
     );
+    updateHostControls();
     return;
   }
 
@@ -276,6 +350,7 @@ controller.onMessage((message) => {
       "Look at the TV!",
       "Quick rules — Round 1 starts in a moment..."
     );
+    updateHostControls();
     return;
   }
 
@@ -295,6 +370,7 @@ controller.onMessage((message) => {
       leftLabel: message.leftLabel,
       rightLabel: message.rightLabel,
     });
+    updateHostControls();
     showView("write");
     return;
   }
@@ -314,6 +390,7 @@ controller.onMessage((message) => {
       ? "Locked In ✓"
       : "Lock In Guess";
     renderGuessWheel();
+    updateHostControls();
     showView("guess");
     return;
   }
@@ -326,6 +403,7 @@ controller.onMessage((message) => {
       leftLabel: message.leftLabel,
       rightLabel: message.rightLabel,
     });
+    updateHostControls();
     showView("own");
     return;
   }
@@ -359,6 +437,7 @@ controller.onMessage((message) => {
     scoreDetail.textContent = message.isAuthor
       ? `Average of everyone's guesses (${message.guesserSum} pts ÷ ${message.guesserCount} ${message.guesserCount === 1 ? "player" : "players"}) · Total: ${totalFormatted} pts`
       : `Total score: ${totalFormatted} pts`;
+    updateHostControls();
     showView("score");
     return;
   }
@@ -373,6 +452,7 @@ controller.onMessage((message) => {
     scoreBig.textContent = `#${message.rank}`;
     scoreBig.style.color = "#facc15";
     scoreDetail.textContent = `${totalFormatted} total points`;
+    updateHostControls();
     showView("score");
   }
 });
@@ -472,7 +552,11 @@ function renderMainMenuActions() {
     mainMenuActionsContainer.append(
       createMainMenuButton(
         "Start Game",
-        () => controller.send({ type: "host_action", action: "start_game" }),
+        () =>
+          controller.sendMainControllerMessage({
+            type: "host_action",
+            action: "start_game",
+          }),
         {
           background: "#facc15",
           color: "#0f172a",
@@ -484,7 +568,11 @@ function renderMainMenuActions() {
     mainMenuActionsContainer.append(
       createMainMenuButton(
         "Start Round 1",
-        () => controller.send({ type: "host_action", action: "advance_phase" }),
+        () =>
+          controller.sendMainControllerMessage({
+            type: "host_action",
+            action: "advance_phase",
+          }),
         { background: "#facc15", color: "#0f172a" }
       )
     );
@@ -492,7 +580,11 @@ function renderMainMenuActions() {
     mainMenuActionsContainer.append(
       createMainMenuButton(
         "Move On",
-        () => controller.send({ type: "host_action", action: "advance_phase" }),
+        () =>
+          controller.sendMainControllerMessage({
+            type: "host_action",
+            action: "advance_phase",
+          }),
         { background: "#facc15", color: "#0f172a" }
       )
     );
@@ -503,7 +595,11 @@ function renderMainMenuActions() {
     mainMenuActionsContainer.append(
       createMainMenuButton(
         "Reveal Now",
-        () => controller.send({ type: "host_action", action: "advance_phase" }),
+        () =>
+          controller.sendMainControllerMessage({
+            type: "host_action",
+            action: "advance_phase",
+          }),
         { background: "#facc15", color: "#0f172a" }
       )
     );
@@ -511,7 +607,11 @@ function renderMainMenuActions() {
     mainMenuActionsContainer.append(
       createMainMenuButton(
         "Next Clue",
-        () => controller.send({ type: "host_action", action: "advance_phase" }),
+        () =>
+          controller.sendMainControllerMessage({
+            type: "host_action",
+            action: "advance_phase",
+          }),
         { background: "#facc15", color: "#0f172a" }
       )
     );
@@ -520,7 +620,11 @@ function renderMainMenuActions() {
       mainMenuActionsContainer.append(
         createMainMenuButton(
           "Play Again",
-          () => controller.send({ type: "host_action", action: "return_to_lobby" }),
+          () =>
+            controller.sendMainControllerMessage({
+              type: "host_action",
+              action: "return_to_lobby",
+            }),
           { background: "#facc15", color: "#0f172a" }
         )
       );
@@ -528,7 +632,11 @@ function renderMainMenuActions() {
       mainMenuActionsContainer.append(
         createMainMenuButton(
           "Next Round",
-          () => controller.send({ type: "host_action", action: "advance_phase" }),
+          () =>
+            controller.sendMainControllerMessage({
+              type: "host_action",
+              action: "advance_phase",
+            }),
           { background: "#facc15", color: "#0f172a" }
         )
       );
@@ -542,7 +650,11 @@ function renderMainMenuActions() {
     mainMenuActionsContainer.append(
       createMainMenuButton(
         "Return to Game Lobby",
-        () => controller.send({ type: "host_action", action: "return_to_lobby" }),
+        () =>
+          controller.sendMainControllerMessage({
+            type: "host_action",
+            action: "return_to_lobby",
+          }),
         { background: "#38bdf8", color: "#0f172a" }
       )
     );
@@ -564,16 +676,18 @@ mainMenuOverlay.addEventListener("click", (event) => {
   }
 });
 
-controller.onMainControllerChange((isMainController) => {
-  if (!isMainController) {
-    closeMainMenu();
-  }
-});
-
-mountMainControllerMenuButton({
+const mainMenuButton = mountMainControllerMenuButton({
   controller,
   onOpenMenu: () => {
     renderMainMenuActions();
     mainMenuOverlay.style.display = "flex";
   },
+});
+mainMenuButton.setVisible(false);
+
+controller.onMainControllerChange((isMainController) => {
+  if (!isMainController) {
+    closeMainMenu();
+  }
+  updateHostControls();
 });

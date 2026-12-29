@@ -90,6 +90,16 @@ function createSdkResolverPlugin(
           ),
         };
       });
+      build.onResolve({ filter: /^\/assets\// }, (arguments_) => {
+        const relativePath = arguments_.path.replace(/^\/assets\//, "");
+        return {
+          path: path.join(
+            gameSourceDirectory,
+            ASSETS_DIRECTORY_NAME,
+            relativePath
+          ),
+        };
+      });
     },
   };
 }

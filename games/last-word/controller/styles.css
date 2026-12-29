@@ -56,6 +56,11 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  padding-right: var(--cc-main-menu-clearance, 0px);
+}
+
+html.cc-main-menu-visible .top-header {
+  min-height: 36px;
 }
 
 .identity-pill {
@@ -98,6 +103,7 @@ body {
   font-variant-numeric: tabular-nums;
   box-shadow: 0 0 12px rgba(245, 202, 105, 0.35);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Views */
@@ -171,6 +177,84 @@ body {
   padding: 9px 18px;
   touch-action: manipulation;
   cursor: pointer;
+}
+
+.host-actions-stack {
+  width: 100%;
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.host-actions-stack.hidden {
+  display: none;
+}
+
+.host-actions-stack .action-button {
+  padding: 13px 16px;
+  font-size: 0.98rem;
+}
+
+.host-goal-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 2px;
+}
+
+.host-goal-label {
+  font-size: 0.72rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--brass-bright);
+}
+
+.host-goal-pills {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.goal-pill {
+  appearance: none;
+  border: 2px solid var(--brass);
+  border-radius: 999px;
+  background: rgba(9, 13, 26, 0.65);
+  color: var(--cream-lit);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 900;
+  padding: 8px 10px;
+  touch-action: manipulation;
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.goal-pill:active {
+  transform: translateY(1px);
+}
+
+.goal-pill.selected {
+  background: linear-gradient(180deg, #f7d276 0%, #d99b26 100%);
+  color: #1f1306;
+  border-color: #fff3b8;
+  box-shadow: 0 0 12px rgba(245, 202, 105, 0.38);
+}
+
+.action-button.host-secondary-button {
+  background: linear-gradient(180deg, var(--studio-panel-raised) 0%, var(--studio-panel) 100%);
+  color: var(--cream-lit);
+  border-color: var(--brass);
+}
+
+.action-button.host-danger-button {
+  background: linear-gradient(180deg, #dc3535 0%, #8f1d1d 100%);
+  color: #fff8eb;
+  border-color: #fca5a5;
 }
 
 /* Play View */

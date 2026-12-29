@@ -47,6 +47,11 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  padding-right: var(--cc-main-menu-clearance, 0px);
+}
+
+html.cc-main-menu-visible .top-header {
+  padding-right: calc(var(--cc-main-menu-clearance, 0px) + env(safe-area-inset-right, 0px));
 }
 
 .identity-pill {
@@ -274,6 +279,151 @@ body {
   padding: 8px 16px;
   touch-action: manipulation;
   cursor: pointer;
+}
+
+.host-actions-group {
+  width: 100%;
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.host-actions-group.hidden {
+  display: none;
+}
+
+.host-options-panel {
+  width: 100%;
+  background: var(--card-tint);
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  padding: 10px 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  text-align: left;
+}
+
+.host-option-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.host-option-group.hidden {
+  display: none;
+}
+
+.host-option-label {
+  font-size: 0.72rem;
+  font-weight: 950;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+}
+
+.host-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.host-pill-button {
+  flex: 1 1 auto;
+  appearance: none;
+  border: 2.5px solid var(--ink);
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--ink);
+  padding: 7px 9px;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 2px 0 var(--ink);
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.1s ease;
+}
+
+.host-pill-button:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.host-pill-button.selected {
+  background: var(--blue-electric);
+  color: #ffffff;
+}
+
+.host-reset-words-button {
+  width: 100%;
+  appearance: none;
+  border: 2.5px solid var(--ink);
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--ink);
+  padding: 7px 10px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.host-reset-words-button:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.host-reset-words-button.hidden {
+  display: none;
+}
+
+.host-menu-button {
+  width: 100%;
+  appearance: none;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 3px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+  background: var(--card-tint);
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, opacity 0.12s ease;
+}
+
+.host-menu-button:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.host-menu-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.host-menu-button.hidden {
+  display: none;
+}
+
+.host-menu-button.primary {
+  background: var(--yellow-pop);
+  color: var(--ink);
+}
+
+.host-menu-button.secondary {
+  background: var(--cyan-glow);
+  color: var(--ink);
+}
+
+.host-menu-button.danger {
+  background: var(--coral-pop);
+  color: #ffffff;
 }
 
 /* Voting List */

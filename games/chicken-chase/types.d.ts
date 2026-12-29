@@ -234,13 +234,21 @@ export interface ViewportRectangle {
 }
 
 export interface LobbyPlayerSummary {
+  playerId: string;
   name: string;
   isChicken: boolean;
+}
+
+export interface LobbyMapSummary {
+  id: string;
+  name: string;
 }
 
 export interface LobbyStateMessage {
   type: "lobby_state";
   players: LobbyPlayerSummary[];
+  selectedMapId: string;
+  maps: LobbyMapSummary[];
 }
 
 export interface WaitingNextGameMessage {
@@ -284,7 +292,9 @@ export interface CowboyGameStateMessage {
 }
 
 export type ControllerToConsoleMessage =
+  | { type: "host_select_chicken"; playerId: string }
   | { type: "host_random_chicken" }
+  | { type: "host_select_map"; mapId: string }
   | { type: "host_start_match" }
   | { type: "host_return_lobby" };
 

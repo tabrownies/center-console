@@ -288,6 +288,7 @@ export async function createMockConsole<TConsoleToControllerMessage = unknown>(
 
       case "latency_results":
       case "main_controller":
+      case "main_controller_message":
       case "return_to_launcher":
         return;
 

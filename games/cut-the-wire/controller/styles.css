@@ -215,10 +215,26 @@ button:disabled {
   box-shadow: 3px 3px 0 var(--ink);
 }
 
+#status-host-actions {
+  width: 100%;
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#status-host-actions.hidden {
+  display: none;
+}
+
 /* ---------------- Wire Picker View (Your Turn!) ---------------- */
 #pick-view {
   padding: calc(12px + var(--safe-top)) 16px calc(14px + var(--safe-bottom));
   gap: 12px;
+}
+
+html.cc-main-menu-visible #pick-view {
+  padding-top: calc(max(10px, var(--safe-top)) + 46px);
 }
 
 .pick-header {

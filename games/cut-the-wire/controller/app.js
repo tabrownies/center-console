@@ -30,6 +30,16 @@ const statusEmoji = requireElement("status-emoji");
 const statusTitle = requireElement("status-title");
 const statusSub = requireElement("status-sub");
 const changeNameBtn = /** @type {HTMLButtonElement} */ (requireElement("change-name-btn"));
+const statusHostActions = requireElement("status-host-actions");
+const statusStartButton = /** @type {HTMLButtonElement} */ (
+  requireElement("status-start-button")
+);
+const statusLobbyButton = /** @type {HTMLButtonElement} */ (
+  requireElement("status-lobby-button")
+);
+const statusLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("status-launcher-button")
+);
 
 const pickView = requireElement("pick-view");
 const pickHeaderSub = requireElement("pick-header-sub");
@@ -57,17 +67,42 @@ const hostCloseButton = /** @type {HTMLButtonElement} */ (
 let currentScreen = "lobby";
 let lobbyPlayerCount = 0;
 
-function updateHostMenuButtons() {
+function updateHostControls() {
+  const isMainController = controller.isMainController();
   const isLobby = currentScreen === "lobby";
   const isEnded = currentScreen === "ended";
+  const startLabel = isEnded ? "Play Again!" : "Arm the Bomb!";
+  const startDisabled = isLobby && lobbyPlayerCount < 2;
+
   hostStartButton.classList.toggle("hidden", !isLobby && !isEnded);
-  hostStartButton.textContent = isEnded ? "Play Again!" : "Arm the Bomb!";
-  hostStartButton.disabled = isLobby && lobbyPlayerCount < 2;
+  hostStartButton.textContent = startLabel;
+  hostStartButton.disabled = startDisabled;
   hostLobbyButton.classList.toggle("hidden", isLobby);
+
+  const showStatusHostActions = isMainController && (isLobby || isEnded);
+  statusHostActions.classList.toggle("hidden", !showStatusHostActions);
+  statusStartButton.textContent = startLabel;
+  statusStartButton.disabled = startDisabled;
+  statusLobbyButton.classList.toggle("hidden", !isEnded);
+  mainMenuButton.setVisible(!isLobby && !isEnded);
+
+  if (isLobby) {
+    statusTitle.textContent = isMainController
+      ? lobbyPlayerCount >= 2
+        ? "Ready to Arm!"
+        : "Waiting for Players…"
+      : "In Bomb Squad!";
+    statusSub.textContent =
+      lobbyPlayerCount < 2
+        ? `${lobbyPlayerCount} / 2 players needed to start`
+        : isMainController
+          ? `${lobbyPlayerCount} players in the bomb squad`
+          : `${lobbyPlayerCount} players joined — waiting for host to arm the bomb!`;
+  }
 }
 
 function openHostMenu() {
-  updateHostMenuButtons();
+  updateHostControls();
   hostMenuBackdrop.classList.add("open");
 }
 
@@ -75,15 +110,17 @@ function closeHostMenu() {
   hostMenuBackdrop.classList.remove("open");
 }
 
-mountMainControllerMenuButton({
+const mainMenuButton = mountMainControllerMenuButton({
   controller,
   onOpenMenu: openHostMenu,
 });
+mainMenuButton.setVisible(false);
 
 controller.onMainControllerChange((isMainController) => {
   if (!isMainController) {
     closeHostMenu();
   }
+  updateHostControls();
 });
 
 hostMenuBackdrop.addEventListener("click", (event) => {
@@ -95,17 +132,29 @@ hostMenuBackdrop.addEventListener("click", (event) => {
 hostCloseButton.addEventListener("click", closeHostMenu);
 
 hostStartButton.addEventListener("click", () => {
-  controller.send({ type: "host_start_game" });
+  controller.sendMainControllerMessage({ type: "host_start_game" });
   closeHostMenu();
 });
 
 hostLobbyButton.addEventListener("click", () => {
-  controller.send({ type: "host_return_to_lobby" });
+  controller.sendMainControllerMessage({ type: "host_return_to_lobby" });
   closeHostMenu();
 });
 
 hostLauncherButton.addEventListener("click", () => {
   closeHostMenu();
+  controller.returnToLauncher();
+});
+
+statusStartButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_start_game" });
+});
+
+statusLobbyButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_return_to_lobby" });
+});
+
+statusLauncherButton.addEventListener("click", () => {
   controller.returnToLauncher();
 });
 
@@ -268,7 +317,6 @@ function applyState(state) {
   if (state.screen === "lobby") {
     lobbyPlayerCount = state.playerCount ?? 0;
   }
-  updateHostMenuButtons();
 
   if (state.name) {
     playerName = state.name;
@@ -281,12 +329,15 @@ function applyState(state) {
     setStatus({
       pill: `${state.avatar || "🕶️"} ${playerName || "Joined"}`,
       emoji: "💣",
-      title: "In Bomb Squad!",
-      sub: `${state.playerCount ?? 1} player${state.playerCount === 1 ? "" : "s"} joined — waiting for host to arm the bomb!`,
+      title: "",
+      sub: "",
       showChangeName: true,
     });
+    updateHostControls();
     return;
   }
+
+  updateHostControls();
 
   if (state.screen === "pick") {
     const justBecameMyTurn = pickView.classList.contains("hidden");
