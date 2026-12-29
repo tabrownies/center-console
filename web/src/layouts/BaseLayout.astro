@@ -1,0 +1,139 @@
+---
+import { getCollection } from "astro:content";
+import DownloadWaitlistModal from "../components/DownloadWaitlistModal.astro";
+import "../styles/global.css";
+
+interface Props {
+  title: string;
+  description: string;
+  currentGameId?: string;
+  currentGameName?: string;
+  openGraphImage?: string;
+}
+
+const {
+  title,
+  description,
+  currentGameId,
+  currentGameName,
+  openGraphImage = "/favicon.png",
+} = Astro.props;
+
+const pathname = Astro.url.pathname;
+const isHome = pathname === "/" || pathname === "";
+const isDownload = pathname.startsWith("/download");
+const isCatalog = pathname.startsWith("/games");
+
+const canonicalAddress = Astro.site
+  ? new URL(pathname, Astro.site).toString()
+  : Astro.url.toString();
+const openGraphImageAddress = Astro.site
+  ? new URL(openGraphImage, Astro.site).toString()
+  : openGraphImage;
+
+const allGames = (await getCollection("games")).sort((first, second) =>
+  first.data.title.localeCompare(second.data.title)
+);
+const bugReporterGames = allGames.map((gameEntry) => ({
+  id: gameEntry.id,
+  name: gameEntry.data.title,
+}));
+---
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/favicon.png" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalAddress} />
+    <meta property="og:site_name" content="Center Console" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalAddress} />
+    <meta property="og:image" content={openGraphImageAddress} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={openGraphImageAddress} />
+  </head>
+
+  <body>
+    <header>
+      <a class="brand" href="/">
+        <svg
+          width="24"
+          height="21"
+          viewBox="0 0 28 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="6.5" y="3.1" width="5.4" height="2.1" rx="0.8" fill="currentColor" stroke="none" />
+          <rect x="13.4" y="3.1" width="2.8" height="2.1" rx="0.8" fill="currentColor" stroke="none" />
+          <rect x="2" y="5" width="24" height="14" rx="3.8" />
+          <path d="M2.2 9.2H4.2A1.3 1.3 0 0 1 5.5 10.5V13.5A1.3 1.3 0 0 1 4.2 14.8H2.2Z" fill="currentColor" stroke="none" />
+          <path d="M8.8 12h4.2M10.9 9.9v4.2" />
+          <circle cx="18.3" cy="13.4" r="1.45" fill="currentColor" stroke="none" />
+          <circle cx="21.1" cy="10.7" r="1.45" fill="currentColor" stroke="none" />
+        </svg>
+        <span>Center Console</span>
+        <span class="beta-badge">Beta</span>
+      </a>
+
+      <nav aria-label="Primary">
+        <a class:list={["pill-button", { active: isHome }]} href="/" aria-current={isHome ? "page" : undefined}>
+          Home
+        </a>
+        <a class:list={["pill-button", { active: isDownload }]} href="/download" aria-current={isDownload ? "page" : undefined}>
+          Download
+        </a>
+        <a class:list={["pill-button", { active: isCatalog }]} href="/games" aria-current={isCatalog ? "page" : undefined}>
+          Game Catalog
+        </a>
+      </nav>
+    </header>
+
+    <main>
+      <slot />
+    </main>
+
+    <footer>
+      <span>Center Console — Free forever on LAN.</span>
+      <div class="footer-right">
+        <div class="footer-nav">
+          <a href="/privacy">Privacy Policy</a>
+          <a href="/terms">Terms of Service</a>
+        </div>
+        <div class="footer-actions">
+          <button
+            type="button"
+            id="web-bug-button"
+            class="pill-button active footer-bug-button"
+            data-current-game-id={currentGameId}
+            data-current-game-name={currentGameName}
+          >
+            Report a Bug
+          </button>
+        </div>
+      </div>
+    </footer>
+
+    <DownloadWaitlistModal />
+
+    <script
+      id="center-console-games-data"
+      type="application/json"
+      set:html={JSON.stringify(bugReporterGames)}
+    />
+    <script src="../scripts/site_interactions.js"></script>
+  </body>
+</html>

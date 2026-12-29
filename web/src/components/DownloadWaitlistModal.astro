@@ -1,0 +1,43 @@
+<div
+  id="download-waitlist-modal"
+  class="modal-overlay"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="download-waitlist-title"
+  hidden
+>
+  <div class="panel modal-dialog">
+    <div class="modal-header">
+      <h2 id="download-waitlist-title">Before You Download — Want Beta Updates?</h2>
+      <button
+        id="download-waitlist-close"
+        type="button"
+        class="modal-close-button"
+        aria-label="Close"
+      >
+        ✕
+      </button>
+    </div>
+    <p class="muted">
+      Drop your email to hear about new party games, major updates, and Pro remote play. Completely optional!
+    </p>
+    <form id="download-waitlist-form" class="modal-form" novalidate>
+      <input
+        id="download-waitlist-email"
+        type="email"
+        autocomplete="email"
+        placeholder="you@example.com"
+        aria-label="Email address"
+      />
+      <div id="download-waitlist-error" class="waitlist-status error" role="alert"></div>
+      <div class="modal-actions">
+        <button id="download-waitlist-submit" type="submit" class="cta-button">
+          Notify Me &amp; Download
+        </button>
+        <button id="download-waitlist-skip" type="button" class="cta-button cream">
+          No thanks, just download
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

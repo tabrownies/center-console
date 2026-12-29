@@ -47,6 +47,7 @@ jobs:
               - "games/**"
             web:
               - "web/**"
+              - "sdk/tools/bug_reporter.ts"
             infra:
               - "infra/**"
 
@@ -179,10 +180,21 @@ jobs:
           echo "distribution_id=$(terraform output -raw cloudfront_distribution_id)" >> "$GITHUB_OUTPUT"
           echo "site_url=$(terraform output -raw site_url)" >> "$GITHUB_OUTPUT"
 
+      - name: Setup Node.js for website build
+        if: needs.detect-changes.outputs.web == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Build static website
+        if: needs.detect-changes.outputs.web == 'true'
+        working-directory: web
+        run: npm ci && npm run build
+
       - name: Sync static website to S3
         if: needs.detect-changes.outputs.web == 'true'
         run: |
-          aws s3 sync web/ "s3://${{ steps.terraform_outputs.outputs.web_bucket }}/" \
+          aws s3 sync web/dist/ "s3://${{ steps.terraform_outputs.outputs.web_bucket }}/" \
             --delete \
             --exclude "downloads/*"
 

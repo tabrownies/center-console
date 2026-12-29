@@ -1,0 +1,76 @@
+---
+import {
+  SHOW_PRICE_TAG,
+  formatOriginLabel,
+  formatPriceLabel,
+  formatTagLabel,
+  isPlayStyleTag,
+  sortGameTags,
+  type GameOrigin,
+  type GameTag,
+} from "../data/game_tags";
+
+interface Props {
+  id: string;
+  title: string;
+  briefDescription: string;
+  minimumPlayers: number;
+  maximumPlayers: number;
+  accent: string;
+  origin: GameOrigin;
+  priceCents: number;
+  tags: GameTag[];
+}
+
+const {
+  id,
+  title,
+  briefDescription,
+  minimumPlayers,
+  maximumPlayers,
+  accent,
+  origin,
+  priceCents,
+  tags,
+} = Astro.props;
+
+const sortedTags = sortGameTags(tags);
+const originLabel = formatOriginLabel(origin);
+const priceLabel = formatPriceLabel(priceCents);
+---
+
+<a class="game-card-link" href={`/games/${id}`}>
+  <article class="game-card" style={`--accent:${accent}`}>
+    <div class="cartridge-cap">
+      <div class="cartridge-ridges" aria-hidden="true">
+        <span></span>
+        <span></span>
+      </div>
+      <span class="players-tag">
+        {minimumPlayers}–{maximumPlayers} players
+      </span>
+    </div>
+    <div class="cartridge-body">
+      <div class="game-title">{title}</div>
+      <p class="muted" style="font-size:0.9rem;">{briefDescription}</p>
+      <div class="game-tag-row compact" aria-label="Game tags">
+        {
+          SHOW_PRICE_TAG && (
+            <span class="game-tag-pill price-badge">{priceLabel}</span>
+          )
+        }
+        {
+          sortedTags.map((tag) => (
+            <span class:list={["game-tag-pill", { "play-style": isPlayStyleTag(tag) }]}>
+              {formatTagLabel(tag)}
+            </span>
+          ))
+        }
+      </div>
+      <div class="game-card-footer">
+        <span class="game-origin-pill">{originLabel}</span>
+        <span class="game-card-cta">View Game →</span>
+      </div>
+    </div>
+  </article>
+</a>
