@@ -18,6 +18,7 @@ const tipJarButton = document.getElementById("tip-jar-button");
 const joinHeading = document.getElementById("join-heading");
 const qrContainer = document.getElementById("qr-container");
 const joinUrlElement = document.getElementById("join-url");
+const portFallbackNoticeElement = document.getElementById("port-fallback-notice");
 const rosterElement = document.getElementById("roster");
 const pingButton = document.getElementById("ping-button");
 const sectionTitle = document.getElementById("section-title");
@@ -79,6 +80,14 @@ function renderJoinPanel() {
   joinHeading.textContent = "Scan to Join (LAN)";
   qrContainer.innerHTML = state.lanQrCodeSvg ?? "";
   joinUrlElement.textContent = state.lanJoinUrl ?? "";
+  if (state.portFallbackNotice && portFallbackNoticeElement) {
+    const { requestedPort, activePort } = state.portFallbackNotice;
+    portFallbackNoticeElement.textContent = `Port ${requestedPort} wasn't available — using port ${activePort} instead.`;
+    portFallbackNoticeElement.hidden = false;
+  } else if (portFallbackNoticeElement) {
+    portFallbackNoticeElement.textContent = "";
+    portFallbackNoticeElement.hidden = true;
+  }
 }
 
 function setMenuOpen(open) {
@@ -583,3 +592,7 @@ for (const player of state.players ?? []) {
 renderJoinPanel();
 renderRoster();
 renderLibrary();
+if (state.portFallbackNotice) {
+  const { requestedPort, activePort } = state.portFallbackNotice;
+  showToast(`Port ${requestedPort} wasn't available — using port ${activePort} instead.`);
+}

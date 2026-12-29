@@ -270,6 +270,19 @@ main {
   word-break: break-all;
 }
 
+.port-fallback-notice {
+  width: 100%;
+  background: var(--color-warning-surface, #fff3c4);
+  color: var(--color-ink);
+  border: var(--border-width-thin) solid var(--color-ink);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+}
+
 .roster-divider {
   width: 100%;
   border-top: var(--border-width-thin) solid var(--color-divider);

@@ -282,17 +282,6 @@ async function bootstrapApplication(): Promise<void> {
   const preferredLanPort = process.env.PORT
     ? normalizeLanPort(process.env.PORT, desktopSettings.lanPort)
     : desktopSettings.lanPort;
-  const lanPort = await findAvailableLanPort(preferredLanPort);
-  if (lanPort !== preferredLanPort) {
-    console.warn(
-      `[desktop] Port ${preferredLanPort} is already in use; falling back to port ${lanPort}.`
-    );
-  }
-  const lanJoinUrl = createHttpUrl(getLocalIPAddress(), lanPort);
-  const lanQrCodeSvg = await QRCode.toString(lanJoinUrl, {
-    type: "svg",
-    margin: 1,
-  });
 
   const hub = new SessionHub({
     disconnectGraceMilliseconds: DISCONNECT_GRACE_MILLISECONDS,
@@ -316,31 +305,65 @@ async function bootstrapApplication(): Promise<void> {
   });
   sessionHub = hub;
 
-  const httpServer = createHttpServer({
-    catalog,
-    hub,
-    joinUrl: lanJoinUrl,
-    qrCodeSvg: lanQrCodeSvg,
-    sdkRootDirectory,
-    sdkBuildDirectory,
-    launcherDirectory,
-    onBugReport: async (report: BugReportPayload) => {
-      await bugQueue.submit(report);
-    },
-  });
+  let lanPort = preferredLanPort;
+  let lanJoinUrl = "";
+  let lanQrCodeSvg = "";
 
-  attachWebSocketTransport(httpServer, hub);
-
-  await new Promise<void>((resolve, reject) => {
-    const handleListenError = (error: Error) => {
-      reject(error);
-    };
-    httpServer.once("error", handleListenError);
-    httpServer.listen(lanPort, "0.0.0.0", () => {
-      httpServer.off("error", handleListenError);
-      resolve();
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const startSearchPort = attempt === 0 ? preferredLanPort : lanPort + 1;
+    lanPort = await findAvailableLanPort(startSearchPort);
+    lanJoinUrl = createHttpUrl(getLocalIPAddress(), lanPort);
+    lanQrCodeSvg = await QRCode.toString(lanJoinUrl, {
+      type: "svg",
+      margin: 1,
     });
-  });
+
+    const httpServer = createHttpServer({
+      catalog,
+      hub,
+      joinUrl: lanJoinUrl,
+      qrCodeSvg: lanQrCodeSvg,
+      sdkRootDirectory,
+      sdkBuildDirectory,
+      launcherDirectory,
+      onBugReport: async (report: BugReportPayload) => {
+        await bugQueue.submit(report);
+      },
+    });
+
+    attachWebSocketTransport(httpServer, hub);
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const handleListenError = (error: NodeJS.ErrnoException) => {
+          reject(error);
+        };
+        httpServer.once("error", handleListenError);
+        httpServer.listen(lanPort, "0.0.0.0", () => {
+          httpServer.off("error", handleListenError);
+          resolve();
+        });
+      });
+      break;
+    } catch (error) {
+      const errorCode = (error as NodeJS.ErrnoException)?.code;
+      if (errorCode === "EADDRINUSE" && attempt < 4) {
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  const portFallbackNotice =
+    lanPort !== preferredLanPort
+      ? { requestedPort: preferredLanPort, activePort: lanPort }
+      : null;
+
+  if (portFallbackNotice) {
+    console.warn(
+      `[desktop] Port ${portFallbackNotice.requestedPort} is already in use; using port ${portFallbackNotice.activePort} instead.`
+    );
+  }
 
   // In-process virtual console connection bridging the Electron renderer to SessionHub
   rendererConsoleConnection = {
@@ -394,6 +417,7 @@ async function bootstrapApplication(): Promise<void> {
       appVersion: app.getVersion(),
       lanJoinUrl,
       lanQrCodeSvg,
+      portFallbackNotice,
       games: catalog.getLauncherGameSummaries(),
       settings: desktopSettings,
       players: hub.getConnectedRoster(),
