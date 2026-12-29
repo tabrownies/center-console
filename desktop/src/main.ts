@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -30,6 +31,7 @@ import { OfflineBugReportQueue } from "./bug_queue.js";
 const DEFAULT_LAN_PORT = 3000;
 const MINIMUM_LAN_PORT = 1024;
 const MAXIMUM_LAN_PORT = 65535;
+const PORT_FALLBACK_ATTEMPTS = 20;
 const DISCONNECT_GRACE_MILLISECONDS = 8_000;
 const API_BASE_URL =
   process.env.CENTERCONSOLE_API_URL ?? "https://api.centerconsole.games";
@@ -230,6 +232,42 @@ function injectSandboxedCsp(
   return `${cspMeta}${baseTag}${output}`;
 }
 
+function tryBindPort(candidatePort: number): Promise<number | null> {
+  return new Promise((resolve) => {
+    const probeServer = net.createServer();
+    probeServer.unref();
+    probeServer.once("error", () => {
+      resolve(null);
+    });
+    probeServer.listen(candidatePort, "0.0.0.0", () => {
+      const boundAddress = probeServer.address();
+      const boundPort =
+        typeof boundAddress === "object" && boundAddress !== null
+          ? boundAddress.port
+          : candidatePort;
+      probeServer.close(() => resolve(boundPort));
+    });
+  });
+}
+
+async function findAvailableLanPort(preferredPort: number): Promise<number> {
+  for (let offset = 0; offset <= PORT_FALLBACK_ATTEMPTS; offset += 1) {
+    const candidatePort = preferredPort + offset;
+    if (candidatePort > MAXIMUM_LAN_PORT) {
+      break;
+    }
+    const boundPort = await tryBindPort(candidatePort);
+    if (boundPort !== null) {
+      return boundPort;
+    }
+  }
+  const ephemeralPort = await tryBindPort(0);
+  if (ephemeralPort === null) {
+    throw new Error(`Unable to find an open local network port starting at ${preferredPort}.`);
+  }
+  return ephemeralPort;
+}
+
 async function bootstrapApplication(): Promise<void> {
   const userDataDirectory = app.getPath("userData");
   desktopSettings = readDesktopSettings(userDataDirectory);
@@ -241,9 +279,15 @@ async function bootstrapApplication(): Promise<void> {
 
   const catalog = new GameCatalog([starterGamesDirectory]);
 
-  const lanPort = process.env.PORT
+  const preferredLanPort = process.env.PORT
     ? normalizeLanPort(process.env.PORT, desktopSettings.lanPort)
     : desktopSettings.lanPort;
+  const lanPort = await findAvailableLanPort(preferredLanPort);
+  if (lanPort !== preferredLanPort) {
+    console.warn(
+      `[desktop] Port ${preferredLanPort} is already in use; falling back to port ${lanPort}.`
+    );
+  }
   const lanJoinUrl = createHttpUrl(getLocalIPAddress(), lanPort);
   const lanQrCodeSvg = await QRCode.toString(lanJoinUrl, {
     type: "svg",
@@ -287,8 +331,15 @@ async function bootstrapApplication(): Promise<void> {
 
   attachWebSocketTransport(httpServer, hub);
 
-  await new Promise<void>((resolve) => {
-    httpServer.listen(lanPort, "0.0.0.0", () => resolve());
+  await new Promise<void>((resolve, reject) => {
+    const handleListenError = (error: Error) => {
+      reject(error);
+    };
+    httpServer.once("error", handleListenError);
+    httpServer.listen(lanPort, "0.0.0.0", () => {
+      httpServer.off("error", handleListenError);
+      resolve();
+    });
   });
 
   // In-process virtual console connection bridging the Electron renderer to SessionHub
