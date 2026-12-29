@@ -5,6 +5,7 @@ import type {
 } from "../protocol.js";
 
 const MODAL_OVERLAY_ID = "cc-bug-report-modal-overlay";
+const MODAL_TITLE_ID = "cc-bug-report-modal-title";
 const MAXIMUM_CAPTURED_ERRORS = 20;
 
 const capturedErrors: string[] = [];
@@ -29,21 +30,272 @@ export interface BugReportModalOptions {
   onSubmit?: (report: BugReportPayload) => Promise<void> | void;
 }
 
-const PLATFORM_SECTIONS = [
-  "Whole Platform",
-  "Launcher / Lobby",
-  "Controller Connection (LAN)",
-  "Pro Mode / Remote Relay",
-  "Store & Downloads",
-  "Account & Login",
-  "Developer Portal & CLI",
-];
+const DEFAULT_PLATFORM_SECTION = "Whole Platform";
 
 const ROLE_OPTIONS: { value: BugReportRole; label: string }[] = [
   { value: "console", label: "Console" },
   { value: "controller", label: "Controller" },
   { value: "main_controller", label: "Main Controller" },
 ];
+
+const MODAL_STYLES = `
+#${MODAL_OVERLAY_ID} {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  background: rgba(24, 24, 27, 0.58);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+  font-family: "Avenir Next", ui-rounded, system-ui, -apple-system, sans-serif;
+  box-sizing: border-box;
+  text-align: left;
+}
+#${MODAL_OVERLAY_ID} *,
+#${MODAL_OVERLAY_ID} *::before,
+#${MODAL_OVERLAY_ID} *::after {
+  box-sizing: border-box;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-dialog {
+  width: 100%;
+  max-width: 480px;
+  max-height: 100%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: #fffdf7;
+  color: #18181b;
+  border: 3px solid #18181b;
+  box-shadow: 6px 6px 0 #18181b;
+  border-radius: 20px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 900;
+  line-height: 1.2;
+  color: #18181b;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-close {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0;
+  margin: 0;
+  border-radius: 10px;
+  border: 2.5px solid #18181b;
+  box-shadow: 2px 2px 0 #18181b;
+  background: #f5efe2;
+  color: #18181b;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 900;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  flex-shrink: 0;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-close:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 #18181b;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-group {
+  background: #f5efe2;
+  border: 2px solid #e5dccb;
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-label {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #57534e;
+  line-height: 1.2;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-segmented {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-segmented.columns-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#${MODAL_OVERLAY_ID} .cc-bug-segmented.columns-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#${MODAL_OVERLAY_ID} .cc-bug-toggle {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  margin: 0;
+  padding: 8px 6px;
+  border-radius: 10px;
+  border: 2px solid #d6cbb8;
+  box-shadow: none;
+  background: #fffdf7;
+  color: #44403c;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 80ms ease, box-shadow 80ms ease, background-color 80ms ease;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-toggle.active {
+  border: 2.5px solid #18181b;
+  box-shadow: 2px 2px 0 #18181b;
+  background: #ffcf56;
+  color: #18181b;
+  font-weight: 900;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-toggle:active {
+  transform: translate(1px, 1px);
+  box-shadow: none;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-select-wrap {
+  position: relative;
+  width: 100%;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-select {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 38px 10px 12px;
+  border-radius: 10px;
+  border: 2.5px solid #18181b;
+  background: #ffffff;
+  color: #18181b;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: left;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  display: block;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-select:focus,
+#${MODAL_OVERLAY_ID} .cc-bug-input:focus,
+#${MODAL_OVERLAY_ID} .cc-bug-textarea:focus {
+  outline: none;
+  box-shadow: 3px 3px 0 #e63946;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-select-chevron {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: #18181b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-input,
+#${MODAL_OVERLAY_ID} .cc-bug-textarea {
+  width: 100%;
+  margin: 0;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 2.5px solid #18181b;
+  background: #ffffff;
+  color: #18181b;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.35;
+  text-align: left;
+  display: block;
+  appearance: none;
+  -webkit-appearance: none;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-input {
+  min-height: 44px;
+  font-weight: 700;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-textarea {
+  min-height: 96px;
+  font-weight: 600;
+  resize: vertical;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-input::placeholder,
+#${MODAL_OVERLAY_ID} .cc-bug-textarea::placeholder {
+  color: #a8a29e;
+  font-weight: 600;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-status {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #57534e;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-status.error {
+  color: #b91c1c;
+  font-weight: 800;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-status.success {
+  color: #15803d;
+  font-weight: 800;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-submit {
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 3px solid #18181b;
+  box-shadow: 4px 4px 0 #18181b;
+  background: #e63946;
+  color: #fffdf7;
+  font-family: inherit;
+  font-weight: 900;
+  font-size: 1rem;
+  line-height: 1.2;
+  cursor: pointer;
+  touch-action: manipulation;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-submit:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 #18181b;
+}
+#${MODAL_OVERLAY_ID} .cc-bug-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+`;
 
 export function attachBugErrorCapture(): void {
   if (errorCaptureAttached || typeof window === "undefined") return;
@@ -112,9 +364,9 @@ export function openBugReportModal(options: BugReportModalOptions = {}): void {
     options.defaultTargetType ?? (options.defaultGameId ? "game" : "platform");
   let selectedGameId: string | null = options.defaultGameId ?? null;
   let selectedSection: string =
-    options.defaultSection ?? PLATFORM_SECTIONS[0];
+    options.defaultSection ?? DEFAULT_PLATFORM_SECTION;
 
-  const availableGames = options.availableGames ?? [];
+  const availableGames = [...(options.availableGames ?? [])];
   if (
     selectedGameId &&
     !availableGames.some((game) => game.id === selectedGameId)
@@ -127,122 +379,88 @@ export function openBugReportModal(options: BugReportModalOptions = {}): void {
 
   const overlay = document.createElement("div");
   overlay.id = MODAL_OVERLAY_ID;
-  Object.assign(overlay.style, {
-    position: "fixed",
-    inset: "0",
-    zIndex: "99999",
-    background: "rgba(24, 24, 27, 0.58)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: "16px",
-    fontFamily: '"Avenir Next", ui-rounded, system-ui, -apple-system, sans-serif',
-  });
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-labelledby", MODAL_TITLE_ID);
+
+  const styleElement = document.createElement("style");
+  styleElement.textContent = MODAL_STYLES;
+  overlay.appendChild(styleElement);
+
+  const closeModal = () => {
+    document.removeEventListener("keydown", handleEscapeKey);
+    overlay.remove();
+  };
+
+  const handleEscapeKey = (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      closeModal();
+    }
+  };
+  document.addEventListener("keydown", handleEscapeKey);
 
   const dialog = document.createElement("div");
-  Object.assign(dialog.style, {
-    width: "100%",
-    maxWidth: "520px",
-    maxHeight: "90vh",
-    overflowY: "auto",
-    background: "#fffdf7",
-    color: "#18181b",
-    border: "3px solid #18181b",
-    boxShadow: "6px 6px 0 #18181b",
-    borderRadius: "20px",
-    padding: "22px",
-    display: "flex",
-    flexDirection: "column",
-    gap: "14px",
-  });
+  dialog.className = "cc-bug-dialog";
 
   const headerRow = document.createElement("div");
-  Object.assign(headerRow.style, {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: "12px",
-  });
+  headerRow.className = "cc-bug-header";
 
   const heading = document.createElement("h2");
+  heading.id = MODAL_TITLE_ID;
+  heading.className = "cc-bug-title";
   heading.textContent = "Report a Beta Bug";
-  Object.assign(heading.style, {
-    fontSize: "1.25rem",
-    fontWeight: "900",
-    margin: "0",
-  });
 
   const closeButton = document.createElement("button");
   closeButton.type = "button";
+  closeButton.className = "cc-bug-close";
   closeButton.textContent = "✕";
-  Object.assign(closeButton.style, {
-    width: "34px",
-    height: "34px",
-    borderRadius: "10px",
-    border: "2.5px solid #18181b",
-    background: "#f5efe2",
-    color: "#18181b",
-    fontWeight: "900",
-    cursor: "pointer",
-  });
-  closeButton.addEventListener("click", () => overlay.remove());
+  closeButton.setAttribute("aria-label", "Close bug report modal");
+  closeButton.addEventListener("click", closeModal);
   headerRow.append(heading, closeButton);
 
-  // Device / Role quick switchers
+  // Group 1: Device / Role quick switchers
+  const roleGroup = document.createElement("div");
+  roleGroup.className = "cc-bug-group";
+
   const roleLabel = document.createElement("div");
-  roleLabel.textContent = "WHERE DID THIS HAPPEN?";
-  Object.assign(roleLabel.style, {
-    fontSize: "0.75rem",
-    fontWeight: "900",
-    letterSpacing: "0.06em",
-    color: "#57534e",
-  });
+  roleLabel.className = "cc-bug-label";
+  roleLabel.textContent = "Where did this happen?";
 
   const roleRow = document.createElement("div");
-  Object.assign(roleRow.style, {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "8px",
-  });
+  roleRow.className = "cc-bug-segmented columns-3";
 
   const roleButtons = new Map<BugReportRole, HTMLButtonElement>();
-  const styleToggleButton = (button: HTMLButtonElement, active: boolean) => {
-    Object.assign(button.style, {
-      padding: "8px 13px",
-      borderRadius: "10px",
-      border: "2.5px solid #18181b",
-      boxShadow: active ? "2px 2px 0 #18181b" : "none",
-      background: active ? "#ffcf56" : "#f5efe2",
-      color: "#18181b",
-      fontWeight: "900",
-      fontSize: "0.84rem",
-      cursor: "pointer",
-    });
+  const syncToggleButton = (button: HTMLButtonElement, active: boolean) => {
+    button.className = active ? "cc-bug-toggle active" : "cc-bug-toggle";
+    button.setAttribute("aria-pressed", String(active));
   };
 
   for (const option of ROLE_OPTIONS) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = option.label;
-    styleToggleButton(button, option.value === selectedRole);
+    syncToggleButton(button, option.value === selectedRole);
     button.addEventListener("click", () => {
       selectedRole = option.value;
       for (const [roleKey, roleButton] of roleButtons) {
-        styleToggleButton(roleButton, roleKey === selectedRole);
+        syncToggleButton(roleButton, roleKey === selectedRole);
       }
     });
     roleButtons.set(option.value, button);
     roleRow.appendChild(button);
   }
+  roleGroup.append(roleLabel, roleRow);
 
-  // Target switcher: Game vs Whole Platform
+  // Group 2: Scope switcher (Specific Game vs Whole Platform) + Selector
+  const targetGroup = document.createElement("div");
+  targetGroup.className = "cc-bug-group";
+
+  const targetLabel = document.createElement("div");
+  targetLabel.className = "cc-bug-label";
+  targetLabel.textContent = "What is affected?";
+
   const targetRow = document.createElement("div");
-  Object.assign(targetRow.style, {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "8px",
-    alignItems: "center",
-  });
+  targetRow.className = "cc-bug-segmented columns-2";
 
   const gameTargetButton = document.createElement("button");
   gameTargetButton.type = "button";
@@ -252,49 +470,40 @@ export function openBugReportModal(options: BugReportModalOptions = {}): void {
   platformTargetButton.type = "button";
   platformTargetButton.textContent = "Whole Platform";
 
+  const selectWrapper = document.createElement("div");
+  selectWrapper.className = "cc-bug-select-wrap";
+
   const selectorElement = document.createElement("select");
-  Object.assign(selectorElement.style, {
-    width: "100%",
-    padding: "10px 12px",
-    borderRadius: "10px",
-    border: "2.5px solid #18181b",
-    background: "#ffffff",
-    color: "#18181b",
-    fontWeight: "800",
-    fontSize: "0.92rem",
-  });
+  selectorElement.className = "cc-bug-select";
+  selectorElement.setAttribute("aria-label", "Select affected game or section");
+
+  const chevronIcon = document.createElement("span");
+  chevronIcon.className = "cc-bug-select-chevron";
+  chevronIcon.setAttribute("aria-hidden", "true");
+  chevronIcon.innerHTML =
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+
+  selectWrapper.append(selectorElement, chevronIcon);
 
   const syncTargetUi = () => {
-    styleToggleButton(gameTargetButton, selectedTargetType === "game");
-    styleToggleButton(platformTargetButton, selectedTargetType === "platform");
+    syncToggleButton(gameTargetButton, selectedTargetType === "game");
+    syncToggleButton(platformTargetButton, selectedTargetType === "platform");
     selectorElement.innerHTML = "";
 
-    if (selectedTargetType === "game") {
-      if (availableGames.length === 0) {
-        const fallbackOption = document.createElement("option");
-        fallbackOption.value = selectedGameId ?? "";
-        fallbackOption.textContent =
-          options.defaultGameName ?? selectedGameId ?? "Current Game";
-        selectorElement.appendChild(fallbackOption);
-      } else {
-        for (const game of availableGames) {
-          const item = document.createElement("option");
-          item.value = game.id;
-          item.textContent = game.name;
-          if (game.id === selectedGameId) item.selected = true;
-          selectorElement.appendChild(item);
-        }
-        if (!selectedGameId && availableGames[0]) {
-          selectedGameId = availableGames[0].id;
-        }
-      }
-    } else {
-      for (const section of PLATFORM_SECTIONS) {
+    const showGameSelector =
+      selectedTargetType === "game" && availableGames.length > 1;
+    selectWrapper.style.display = showGameSelector ? "block" : "none";
+
+    if (showGameSelector) {
+      for (const game of availableGames) {
         const item = document.createElement("option");
-        item.value = section;
-        item.textContent = section;
-        if (section === selectedSection) item.selected = true;
+        item.value = game.id;
+        item.textContent = game.name;
+        if (game.id === selectedGameId) item.selected = true;
         selectorElement.appendChild(item);
+      }
+      if (!selectedGameId && availableGames[0]) {
+        selectedGameId = availableGames[0].id;
       }
     }
   };
@@ -316,72 +525,53 @@ export function openBugReportModal(options: BugReportModalOptions = {}): void {
   });
 
   targetRow.append(gameTargetButton, platformTargetButton);
+  targetGroup.append(targetLabel, targetRow, selectWrapper);
   syncTargetUi();
+
+  // Group 3: Bug details
+  const detailsSection = document.createElement("div");
+  detailsSection.className = "cc-bug-fields";
+
+  const detailsLabel = document.createElement("div");
+  detailsLabel.className = "cc-bug-label";
+  detailsLabel.textContent = "Details";
 
   const titleInput = document.createElement("input");
   titleInput.type = "text";
+  titleInput.className = "cc-bug-input";
   titleInput.placeholder = "Short summary (e.g., Joystick stuck after round 2)";
   titleInput.maxLength = 140;
-  Object.assign(titleInput.style, {
-    width: "100%",
-    padding: "11px 12px",
-    borderRadius: "10px",
-    border: "2.5px solid #18181b",
-    background: "#ffffff",
-    fontWeight: "700",
-    fontSize: "0.94rem",
-  });
 
   const descriptionInput = document.createElement("textarea");
   descriptionInput.rows = 4;
-  descriptionInput.placeholder = "What happened? Steps to reproduce help a ton.";
+  descriptionInput.className = "cc-bug-textarea";
+  descriptionInput.placeholder =
+    "What happened? Steps to reproduce help a ton.";
   descriptionInput.required = true;
-  Object.assign(descriptionInput.style, {
-    width: "100%",
-    padding: "11px 12px",
-    borderRadius: "10px",
-    border: "2.5px solid #18181b",
-    background: "#ffffff",
-    fontFamily: "inherit",
-    fontSize: "0.94rem",
-    resize: "vertical",
-  });
+
+  detailsSection.append(detailsLabel, titleInput, descriptionInput);
 
   const statusLine = document.createElement("div");
-  Object.assign(statusLine.style, {
-    fontSize: "0.84rem",
-    fontWeight: "800",
-    color: "#57534e",
-  });
+  statusLine.className = "cc-bug-status";
   statusLine.textContent =
     "Auto-attaches app/game version, role, device info, and recent error logs.";
 
   const submitButton = document.createElement("button");
   submitButton.type = "button";
+  submitButton.className = "cc-bug-submit";
   submitButton.textContent = "Submit Bug Report";
-  Object.assign(submitButton.style, {
-    width: "100%",
-    padding: "12px",
-    borderRadius: "12px",
-    border: "3px solid #18181b",
-    boxShadow: "4px 4px 0 #18181b",
-    background: "#e63946",
-    color: "#fffdf7",
-    fontWeight: "900",
-    fontSize: "1rem",
-    cursor: "pointer",
-  });
 
   submitButton.addEventListener("click", async () => {
     const description = descriptionInput.value.trim();
     if (!description) {
-      statusLine.style.color = "#b91c1c";
-      statusLine.textContent = "Please describe what went wrong before submitting.";
+      statusLine.className = "cc-bug-status error";
+      statusLine.textContent =
+        "Please describe what went wrong before submitting.";
       return;
     }
 
     submitButton.disabled = true;
-    statusLine.style.color = "#57534e";
+    statusLine.className = "cc-bug-status";
     statusLine.textContent = "Sending bug report…";
 
     const chosenGame = availableGames.find(
@@ -428,30 +618,27 @@ export function openBugReportModal(options: BugReportModalOptions = {}): void {
           throw new Error(`HTTP ${response.status}`);
         }
       }
-      statusLine.style.color = "#15803d";
+      statusLine.className = "cc-bug-status success";
       statusLine.textContent = "Thanks! Bug report submitted.";
-      setTimeout(() => overlay.remove(), 900);
+      setTimeout(closeModal, 900);
     } catch (error) {
       submitButton.disabled = false;
-      statusLine.style.color = "#b91c1c";
+      statusLine.className = "cc-bug-status error";
       statusLine.textContent = `Could not submit right now (${error instanceof Error ? error.message : "network error"}).`;
     }
   });
 
   dialog.append(
     headerRow,
-    roleLabel,
-    roleRow,
-    targetRow,
-    selectorElement,
-    titleInput,
-    descriptionInput,
+    roleGroup,
+    targetGroup,
+    detailsSection,
     statusLine,
     submitButton
   );
   overlay.appendChild(dialog);
   overlay.addEventListener("click", (event) => {
-    if (event.target === overlay) overlay.remove();
+    if (event.target === overlay) closeModal();
   });
   document.body.appendChild(overlay);
 }
