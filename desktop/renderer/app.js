@@ -600,7 +600,7 @@ function openDesktopBugDialog(defaultRole = "console") {
 }
 
 storeExternalButton.addEventListener("click", () => {
-  const baseUrl = (state?.webAppBaseUrl || "https://centerconsole.app").replace(
+  const baseUrl = (state?.webAppBaseUrl || "https://centerconsole.games").replace(
     /\/+$/,
     ""
   );

@@ -41,19 +41,19 @@ const DISCONNECT_GRACE_MILLISECONDS = 8_000;
 const DEEP_LINK_PROTOCOL = "centerconsole";
 const EXCLUDED_UNPUBLISHED_GAME_IDS = ["match-tap"];
 const API_BASE_URL =
-  process.env.CENTERCONSOLE_API_URL ?? "https://api.centerconsole.app";
+  process.env.CENTERCONSOLE_API_URL ?? "https://api.centerconsole.games";
 const WEB_APP_BASE_URL =
-  process.env.CENTERCONSOLE_WEB_URL ?? "https://centerconsole.app";
+  process.env.CENTERCONSOLE_WEB_URL ?? "https://centerconsole.games";
 // Replace with your live Stripe Payment Link ("Customer chooses what to pay")
 const STRIPE_TIP_JAR_URL =
   process.env.CENTERCONSOLE_TIP_URL ??
   "https://buy.stripe.com/centerconsole-pizza";
 const RELAY_WEBSOCKET_URL =
-  process.env.CENTERCONSOLE_RELAY_URL ?? "wss://relay.centerconsole.app";
+  process.env.CENTERCONSOLE_RELAY_URL ?? "wss://relay.centerconsole.games";
 const PLAY_WEB_BASE_URL =
-  process.env.CENTERCONSOLE_PLAY_URL ?? "https://play.centerconsole.app";
+  process.env.CENTERCONSOLE_PLAY_URL ?? "https://play.centerconsole.games";
 const BUNDLES_CDN_BASE_URL =
-  process.env.CENTERCONSOLE_CDN_URL ?? "https://cdn.centerconsole.app/games";
+  process.env.CENTERCONSOLE_CDN_URL ?? "https://cdn.centerconsole.games/games";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 const desktopRootDirectory = path.resolve(currentDirectory, "..");

@@ -3,6 +3,16 @@ output "site_url" {
   description = "Live HTTPS URL for Center Console"
 }
 
+output "bugs_api_url" {
+  value       = "https://api.${var.domain_name}/bugs"
+  description = "Live HTTPS endpoint for Beta bug reports"
+}
+
+output "waitlist_api_url" {
+  value       = "https://api.${var.domain_name}/waitlist"
+  description = "Live HTTPS endpoint for Beta email waitlist signups"
+}
+
 output "web_bucket_name" {
   value       = aws_s3_bucket.web.id
   description = "S3 bucket storing web/ and /downloads/* installers"

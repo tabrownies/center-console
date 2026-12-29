@@ -1,7 +1,7 @@
 import { openBugReportModal } from "./bug_reporter.js";
 
 const API_BASE_URL =
-  window.CENTERCONSOLE_API_URL ?? "https://api.centerconsole.app";
+  window.CENTERCONSOLE_API_URL ?? "https://api.centerconsole.games";
 const WAITLIST_ENDPOINT_URL =
   window.CENTERCONSOLE_WAITLIST_URL ?? `${API_BASE_URL}/waitlist`;
 // Replace with your live Stripe Payment Link ("Customer chooses what to pay")

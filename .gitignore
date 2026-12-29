@@ -6,6 +6,7 @@ desktop/starter_games/
 desktop/renderer/bug_reporter.js
 relay/target/
 backend/lambda.zip
+infra/beta_api_lambda.zip
 
 # Terraform
 infra/.terraform/

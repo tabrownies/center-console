@@ -21,3 +21,10 @@ variable "create_route53_zone" {
   default     = true
   description = "Set true to create the Route 53 hosted zone in Terraform, or false to look up an existing hosted zone"
 }
+
+variable "bug_webhook_url" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "Optional Discord or Slack incoming webhook URL for Beta bug report alerts"
+}
