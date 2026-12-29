@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 import {
   app,
   BrowserWindow,
-  dialog,
   ipcMain,
   Menu,
   powerSaveBlocker,
@@ -27,22 +26,15 @@ import {
   type ClientConnection,
 } from "@centerconsole/sdk/server";
 import { OfflineBugReportQueue } from "./bug_queue.js";
-import { LibraryManager } from "./library_manager.js";
 
 const DEFAULT_LAN_PORT = 3000;
 const MINIMUM_LAN_PORT = 1024;
 const MAXIMUM_LAN_PORT = 65535;
-const AUTO_RELOAD_DEBOUNCE_MILLISECONDS = 250;
 const DISCONNECT_GRACE_MILLISECONDS = 8_000;
-const EXCLUDED_UNPUBLISHED_GAME_IDS = ["match-tap"];
 const API_BASE_URL =
   process.env.CENTERCONSOLE_API_URL ?? "https://api.centerconsole.games";
 const WEB_APP_BASE_URL =
   process.env.CENTERCONSOLE_WEB_URL ?? "https://centerconsole.games";
-// Replace with your live Stripe Payment Link ("Customer chooses what to pay")
-const STRIPE_TIP_JAR_URL =
-  process.env.CENTERCONSOLE_TIP_URL ??
-  "https://buy.stripe.com/centerconsole-pizza";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 const desktopRootDirectory = path.resolve(currentDirectory, "..");
@@ -62,23 +54,17 @@ interface DesktopSettings {
   startInFullscreen: boolean;
   keepDisplayAwake: boolean;
   lanPort: number;
-  developerMode: boolean;
-  autoReloadSideloadedGames: boolean;
 }
 
 const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
   startInFullscreen: true,
   keepDisplayAwake: true,
   lanPort: DEFAULT_LAN_PORT,
-  developerMode: false,
-  autoReloadSideloadedGames: false,
 };
 
 let mainWindow: BrowserWindow | null = null;
 let desktopSettings: DesktopSettings = { ...DEFAULT_DESKTOP_SETTINGS };
 let powerSaveBlockerId: number | null = null;
-let activeGameWatcher: fs.FSWatcher | null = null;
-let activeGameReloadTimer: NodeJS.Timeout | null = null;
 
 function normalizeLanPort(value: unknown, fallbackPort: number): number {
   const numericPort = Number(value);
@@ -114,14 +100,6 @@ function readDesktopSettings(userDataDirectory: string): DesktopSettings {
         parsed.lanPort,
         DEFAULT_DESKTOP_SETTINGS.lanPort
       ),
-      developerMode:
-        typeof parsed.developerMode === "boolean"
-          ? parsed.developerMode
-          : DEFAULT_DESKTOP_SETTINGS.developerMode,
-      autoReloadSideloadedGames:
-        typeof parsed.autoReloadSideloadedGames === "boolean"
-          ? parsed.autoReloadSideloadedGames
-          : DEFAULT_DESKTOP_SETTINGS.autoReloadSideloadedGames,
     };
   } catch {
     return { ...DEFAULT_DESKTOP_SETTINGS };
@@ -150,21 +128,6 @@ function applyKeepDisplayAwake(enabled: boolean): void {
       powerSaveBlocker.stop(powerSaveBlockerId);
     }
     powerSaveBlockerId = null;
-  }
-}
-
-function stopActiveGameWatcher(): void {
-  if (activeGameReloadTimer !== null) {
-    clearTimeout(activeGameReloadTimer);
-    activeGameReloadTimer = null;
-  }
-  if (activeGameWatcher) {
-    try {
-      activeGameWatcher.close();
-    } catch {
-      // ignore close errors
-    }
-    activeGameWatcher = null;
   }
 }
 
@@ -231,20 +194,11 @@ async function bootstrapApplication(): Promise<void> {
   desktopSettings = readDesktopSettings(userDataDirectory);
   applyKeepDisplayAwake(desktopSettings.keepDisplayAwake);
 
-  const libraryManager = new LibraryManager(userDataDirectory);
   const bugQueue = new OfflineBugReportQueue(userDataDirectory, API_BASE_URL);
   const { sdkRootDirectory, sdkBuildDirectory, launcherDirectory } =
     resolveSdkDirectories();
 
-  const getCatalogRoots = () => [
-    starterGamesDirectory,
-    libraryManager.libraryDirectory,
-    ...libraryManager.getSideloadedDirectories(),
-  ];
-
-  const catalog = new GameCatalog(getCatalogRoots(), {
-    excludedGameIds: EXCLUDED_UNPUBLISHED_GAME_IDS,
-  });
+  const catalog = new GameCatalog([starterGamesDirectory]);
 
   const lanPort = process.env.PORT
     ? normalizeLanPort(process.env.PORT, desktopSettings.lanPort)
@@ -314,17 +268,6 @@ async function bootstrapApplication(): Promise<void> {
 
   const lanBaseUrl = `http://127.0.0.1:${lanPort}`;
 
-  const isSideloadedGameDirectory = (gameDirectory: string): boolean => {
-    const resolvedGameDirectory = path.resolve(gameDirectory);
-    return libraryManager.getSideloadedDirectories().some((rootDirectory) => {
-      const resolvedRoot = path.resolve(rootDirectory);
-      return (
-        resolvedGameDirectory === resolvedRoot ||
-        resolvedGameDirectory.startsWith(`${resolvedRoot}${path.sep}`)
-      );
-    });
-  };
-
   const buildActiveGameLaunchPayload = () => {
     const activeGame = catalog.getActiveGame();
     if (!activeGame) {
@@ -352,62 +295,12 @@ async function bootstrapApplication(): Promise<void> {
     };
   };
 
-  const syncActiveGameWatcher = (): void => {
-    stopActiveGameWatcher();
-    if (!desktopSettings.autoReloadSideloadedGames) {
-      return;
-    }
-    const activeGame = catalog.getActiveGame();
-    if (!activeGame || !isSideloadedGameDirectory(activeGame.directory)) {
-      return;
-    }
-    const watchedDirectory = activeGame.directory;
-    const scheduleReload = () => {
-      if (activeGameReloadTimer !== null) {
-        clearTimeout(activeGameReloadTimer);
-      }
-      activeGameReloadTimer = setTimeout(() => {
-        activeGameReloadTimer = null;
-        if (!desktopSettings.autoReloadSideloadedGames) return;
-        catalog.reload();
-        const reloadPayload = buildActiveGameLaunchPayload();
-        if (!reloadPayload) return;
-        hub.reloadAllPlayers(catalog.activeGameId);
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send(
-            "desktop:active-game-reloaded",
-            reloadPayload
-          );
-        }
-      }, AUTO_RELOAD_DEBOUNCE_MILLISECONDS);
-    };
-
-    try {
-      activeGameWatcher = fs.watch(
-        watchedDirectory,
-        { recursive: true },
-        scheduleReload
-      );
-    } catch {
-      try {
-        activeGameWatcher = fs.watch(watchedDirectory, scheduleReload);
-      } catch {
-        activeGameWatcher = null;
-      }
-    }
-  };
-
   ipcMain.handle("desktop:get-bootstrap-state", () => {
     catalog.reload();
     return {
       appVersion: app.getVersion(),
-      webAppBaseUrl: WEB_APP_BASE_URL,
-      tipJarUrl: STRIPE_TIP_JAR_URL,
-      lanPort,
       lanJoinUrl,
       lanQrCodeSvg,
-      lanBaseUrl,
-      activeGameId: catalog.activeGameId,
       games: catalog.getLauncherGameSummaries(),
       settings: desktopSettings,
       players: hub.getConnectedRoster(),
@@ -427,8 +320,6 @@ async function bootstrapApplication(): Promise<void> {
         hub.reloadAllPlayers(catalog.activeGameId);
       }
 
-      syncActiveGameWatcher();
-
       const launchPayload = buildActiveGameLaunchPayload();
       if (!launchPayload) {
         return { ok: true, activeGameId: null, sandboxedConsoleHtml: null };
@@ -440,27 +331,7 @@ async function bootstrapApplication(): Promise<void> {
 
   ipcMain.handle("desktop:ping-controllers", async () => {
     const results = await hub.pingAllControllers();
-    return { results, dispatchedToRelay: false };
-  });
-
-  ipcMain.handle("desktop:sideload-game-directory", async () => {
-    if (!mainWindow) return { ok: false };
-    const result = await dialog.showOpenDialog(mainWindow, {
-      title: "Select a folder containing bundled or source Center Console games",
-      properties: ["openDirectory"],
-    });
-    if (result.canceled || result.filePaths.length === 0) {
-      return { ok: false, canceled: true };
-    }
-    libraryManager.addSideloadRootDirectory(result.filePaths[0]);
-    const refreshed = new GameCatalog(getCatalogRoots(), {
-      excludedGameIds: EXCLUDED_UNPUBLISHED_GAME_IDS,
-    });
-    return {
-      ok: true,
-      directory: result.filePaths[0],
-      games: refreshed.getLauncherGameSummaries(),
-    };
+    return { results };
   });
 
   ipcMain.handle(
@@ -507,23 +378,12 @@ async function bootstrapApplication(): Promise<void> {
           partialSettings.lanPort !== undefined
             ? normalizeLanPort(partialSettings.lanPort, desktopSettings.lanPort)
             : desktopSettings.lanPort,
-        developerMode:
-          typeof partialSettings.developerMode === "boolean"
-            ? partialSettings.developerMode
-            : desktopSettings.developerMode,
-        autoReloadSideloadedGames:
-          typeof partialSettings.autoReloadSideloadedGames === "boolean"
-            ? partialSettings.autoReloadSideloadedGames
-            : desktopSettings.autoReloadSideloadedGames,
       };
 
       const fullscreenChanged =
         nextSettings.startInFullscreen !== desktopSettings.startInFullscreen;
       const keepAwakeChanged =
         nextSettings.keepDisplayAwake !== desktopSettings.keepDisplayAwake;
-      const autoReloadChanged =
-        nextSettings.autoReloadSideloadedGames !==
-        desktopSettings.autoReloadSideloadedGames;
 
       desktopSettings = nextSettings;
       writeDesktopSettings(userDataDirectory, desktopSettings);
@@ -534,9 +394,6 @@ async function bootstrapApplication(): Promise<void> {
       if (keepAwakeChanged) {
         applyKeepDisplayAwake(desktopSettings.keepDisplayAwake);
       }
-      if (autoReloadChanged) {
-        syncActiveGameWatcher();
-      }
 
       return { ok: true, settings: desktopSettings };
     }
@@ -545,13 +402,6 @@ async function bootstrapApplication(): Promise<void> {
   ipcMain.handle("desktop:clear-cache", async () => {
     await session.defaultSession.clearCache();
     bugQueue.clear();
-    return { ok: true };
-  });
-
-  ipcMain.handle("desktop:open-devtools", () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.openDevTools({ mode: "detach" });
-    }
     return { ok: true };
   });
 
@@ -613,12 +463,6 @@ async function bootstrapApplication(): Promise<void> {
       return { ok: false, error: "Unsupported storage operation" };
     }
   );
-
-  ipcMain.handle("desktop:open-external-url", async (_event, url: string) => {
-    if (/^https?:\/\//i.test(url)) {
-      await shell.openExternal(url);
-    }
-  });
 
   ipcMain.on(
     "desktop:console-bridge-to-host",
@@ -708,10 +552,6 @@ async function bootstrapApplication(): Promise<void> {
     },
   });
 
-  mainWindow.on("closed", () => {
-    stopActiveGameWatcher();
-  });
-
   await mainWindow.loadFile(rendererIndexFile);
   hub.connectConsole(rendererConsoleConnection);
 
@@ -741,7 +581,6 @@ if (!hasSingleInstanceLock) {
 }
 
 app.on("before-quit", () => {
-  stopActiveGameWatcher();
   applyKeepDisplayAwake(false);
 });
 

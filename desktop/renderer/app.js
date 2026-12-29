@@ -13,13 +13,7 @@ const keepDisplayAwakeToggle = document.getElementById("setting-keep-awake");
 const clearCacheButton = document.getElementById("clear-cache-button");
 const lanPortInput = document.getElementById("setting-lan-port");
 const saveLanPortButton = document.getElementById("save-lan-port-button");
-const developerModeToggle = document.getElementById("developer-mode-toggle");
-const autoReloadToggle = document.getElementById("setting-auto-reload");
-const openDevToolsButton = document.getElementById("open-devtools-button");
-const developerMenuSection = document.getElementById("developer-menu-section");
-const sideloadButton = document.getElementById("sideload-button");
 const bugButton = document.getElementById("bug-button");
-const tipJarButton = document.getElementById("tip-jar-button");
 const joinHeading = document.getElementById("join-heading");
 const qrContainer = document.getElementById("qr-container");
 const joinUrlElement = document.getElementById("join-url");
@@ -130,9 +124,6 @@ function applySettingsToUi(settings) {
   startFullscreenToggle.checked = Boolean(settings.startInFullscreen);
   keepDisplayAwakeToggle.checked = Boolean(settings.keepDisplayAwake);
   lanPortInput.value = String(settings.lanPort ?? 3000);
-  developerModeToggle.checked = Boolean(settings.developerMode);
-  autoReloadToggle.checked = Boolean(settings.autoReloadSideloadedGames);
-  developerMenuSection.style.display = settings.developerMode ? "" : "none";
 }
 
 async function refreshSettingsModal() {
@@ -459,23 +450,6 @@ desktop.onHostBridgeMessage((message) => {
   }
 });
 
-desktop.onActiveGameReloaded((payload) => {
-  if (
-    !gameStage.classList.contains("active") ||
-    !payload?.sandboxedConsoleHtml
-  ) {
-    return;
-  }
-  activeGameMeta = {
-    id: payload.activeGameId,
-    name: payload.gameName,
-    version: payload.gameVersion,
-    qrCodeDataUrl: payload.qrCodeDataUrl ?? null,
-  };
-  gameSandboxFrame.srcdoc = payload.sandboxedConsoleHtml;
-  showToast(`Reloaded ${payload.gameName || "sideloaded game"}!`);
-});
-
 desktop.onReturnToLobby(() => {
   if (gameStage.classList.contains("active")) {
     void returnToLobby();
@@ -562,40 +536,9 @@ saveLanPortButton.addEventListener("click", async () => {
   }
 });
 
-developerModeToggle.addEventListener("change", () => {
-  void saveSettingsPatch({ developerMode: developerModeToggle.checked });
-});
-
-autoReloadToggle.addEventListener("change", () => {
-  void saveSettingsPatch({
-    autoReloadSideloadedGames: autoReloadToggle.checked,
-  });
-});
-
-openDevToolsButton.addEventListener("click", () => {
-  void desktop.openDevTools();
-});
-
-sideloadButton.addEventListener("click", async () => {
-  setMenuOpen(false);
-  const result = await desktop.sideloadGameDirectory();
-  if (result.ok) {
-    state.games = result.games;
-    renderLibrary();
-    showToast("Sideloaded game folder!");
-  }
-});
-
 bugButton.addEventListener("click", () => {
   setMenuOpen(false);
   openDesktopBugDialog("console");
-});
-
-tipJarButton?.addEventListener("click", () => {
-  setMenuOpen(false);
-  const tipUrl =
-    state?.tipJarUrl || "https://buy.stripe.com/centerconsole-pizza";
-  void desktop.openExternalUrl(tipUrl);
 });
 
 pingButton.addEventListener("click", async () => {

@@ -5,17 +5,12 @@ contextBridge.exposeInMainWorld("centerConsoleDesktop", {
   selectGame: (gameId: string | null) =>
     ipcRenderer.invoke("desktop:select-game", gameId),
   pingControllers: () => ipcRenderer.invoke("desktop:ping-controllers"),
-  sideloadGameDirectory: () =>
-    ipcRenderer.invoke("desktop:sideload-game-directory"),
   submitBugReport: (report: unknown) =>
     ipcRenderer.invoke("desktop:submit-bug-report", report),
   getSettings: () => ipcRenderer.invoke("desktop:get-settings"),
   updateSettings: (partialSettings: unknown) =>
     ipcRenderer.invoke("desktop:update-settings", partialSettings),
   clearCache: () => ipcRenderer.invoke("desktop:clear-cache"),
-  openDevTools: () => ipcRenderer.invoke("desktop:open-devtools"),
-  openExternalUrl: (url: string) =>
-    ipcRenderer.invoke("desktop:open-external-url", url),
   gameStorageRequest: (request: {
     gameId: string;
     operation: "get" | "set" | "delete" | "list";
@@ -30,14 +25,6 @@ contextBridge.exposeInMainWorld("centerConsoleDesktop", {
     ipcRenderer.on("desktop:host-bridge-to-console", listener);
     return () => {
       ipcRenderer.removeListener("desktop:host-bridge-to-console", listener);
-    };
-  },
-  onActiveGameReloaded: (callback: (payload: unknown) => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, payload: unknown) =>
-      callback(payload);
-    ipcRenderer.on("desktop:active-game-reloaded", listener);
-    return () => {
-      ipcRenderer.removeListener("desktop:active-game-reloaded", listener);
     };
   },
   onMenuAction: (callback: (action: string) => void) => {
