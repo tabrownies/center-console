@@ -100,16 +100,28 @@ export interface EngineSnapshot {
   winnerId: string | null;
 }
 
+export type LastWordWinGoal = 15 | 20 | 25;
+
 export type LastWordHostAction =
   | "start_round"
   | "new_category"
-  | "return_to_lobby";
+  | "skip_category"
+  | "return_to_lobby"
+  | "set_goal";
 
 export type ControllerToConsoleMessage =
   | { type: "submit_word"; word: string }
   | { type: "call_word"; wordId: number }
   | { type: "cast_vote"; counts: boolean }
-  | { type: "host_action"; action: LastWordHostAction };
+  | {
+      type: "host_action";
+      action:
+        | "start_round"
+        | "new_category"
+        | "skip_category"
+        | "return_to_lobby";
+    }
+  | { type: "host_action"; action: "set_goal"; goal: LastWordWinGoal };
 
 export type ConsoleToControllerMessage =
   | {

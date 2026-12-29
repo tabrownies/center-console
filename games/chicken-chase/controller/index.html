@@ -45,6 +45,18 @@
       .screen.active {
         display: flex;
       }
+      #screen-wait {
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-y;
+        justify-content: flex-start;
+        padding: 16px 16px max(20px, env(safe-area-inset-bottom));
+      }
+      #screen-wait::before,
+      #screen-wait::after {
+        content: "";
+        margin: auto;
+      }
       .card {
         width: 100%;
         max-width: 380px;
@@ -91,6 +103,85 @@
         font-weight: 700;
         font-size: 0.9rem;
       }
+      #wait-host-actions {
+        width: min(340px, 100%);
+        margin-top: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      #wait-host-actions.hidden {
+        display: none;
+      }
+      .lobby-map-picker {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        background: rgba(30, 41, 59, 0.9);
+        border: 1.5px solid #475569;
+        border-radius: 12px;
+        padding: 10px;
+      }
+      .lobby-map-picker.hidden {
+        display: none;
+      }
+      .lobby-section-label {
+        font-size: 0.78rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #fde047;
+      }
+      .map-pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        justify-content: center;
+      }
+      .map-pill {
+        padding: 7px 11px;
+        border-radius: 999px;
+        border: 2px solid #475569;
+        background: #0f172a;
+        color: #e2e8f0;
+        font-size: 0.84rem;
+        font-weight: 800;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      .map-pill.active {
+        border-color: #fde047;
+        background: #16a34a;
+        color: #ffffff;
+      }
+      .host-menu-button {
+        width: 100%;
+        padding: 12px 16px;
+        border-radius: 10px;
+        border: 2.5px solid #18181b;
+        box-shadow: 3px 3px 0 #18181b;
+        background: #f59e0b;
+        color: #0f172a;
+        font-size: 0.98rem;
+        font-weight: 900;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      .host-menu-button.secondary {
+        background: #334155;
+        color: #f8fafc;
+      }
+      .host-menu-button.danger {
+        background: #ef4444;
+        color: #ffffff;
+      }
+      .host-menu-button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .host-menu-button.hidden {
+        display: none;
+      }
 
       /* CHICKEN 3D SCREEN */
       #screen-chicken {
@@ -126,6 +217,10 @@
         border: 3px solid #ffffff;
         box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
       }
+      html.cc-main-menu-visible #chicken-minimap {
+        top: calc(max(10px, env(safe-area-inset-top)) + 46px);
+        right: max(12px, env(safe-area-inset-right));
+      }
 
       /* COWBOY CONTROLLER SCREEN */
       #screen-cowboy {
@@ -137,8 +232,13 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
+        gap: 12px;
+        padding-right: var(--cc-main-menu-clearance, 0px);
         font-weight: 900;
         font-size: 1rem;
+      }
+      html.cc-main-menu-visible #cowboy-header {
+        padding-right: calc(var(--cc-main-menu-clearance, 0px) + env(safe-area-inset-right, 0px));
       }
       #cowboy-info {
         display: flex;
@@ -236,6 +336,24 @@
       <h2 id="wait-title">Waiting for host...</h2>
       <p id="wait-subtitle" style="color: #94a3b8"></p>
       <div id="lobby-players" class="pill-row"></div>
+      <div id="wait-host-actions" class="hidden">
+        <div id="wait-map-picker" class="lobby-map-picker hidden">
+          <div class="lobby-section-label">Arena Map</div>
+          <div id="wait-map-pills" class="map-pill-row"></div>
+        </div>
+        <button id="wait-start-button" type="button" class="host-menu-button">
+          ▶ Start Chase
+        </button>
+        <button id="wait-random-chicken-button" type="button" class="host-menu-button secondary">
+          🎲 Random Chicken
+        </button>
+        <button id="wait-lobby-button" type="button" class="host-menu-button hidden">
+          ↩ Return to Game Lobby
+        </button>
+        <button id="wait-launcher-button" type="button" class="host-menu-button danger">
+          🏠 Back to Game Launcher
+        </button>
+      </div>
     </section>
 
     <!-- CHICKEN: 3D VIEW + TOP-DOWN MINI-MAP -->

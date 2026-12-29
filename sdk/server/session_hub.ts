@@ -606,6 +606,16 @@ export class SessionHub {
       }
       return;
     }
+    if (message.kind === "main_controller_message") {
+      if (playerId !== this.mainControllerPlayerId) return;
+      if (!this.activePlayers.has(playerId)) return;
+      this.sendConsoleMessage({
+        kind: "main_controller_message",
+        playerId,
+        payload: message.payload,
+      });
+      return;
+    }
     if (message.kind === "game_message") {
       if (!this.activePlayers.has(playerId)) return;
       this.sendConsoleMessage({

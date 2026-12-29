@@ -235,7 +235,7 @@ function triggerTitleShout(shoutText) {
   }, 1100);
 }
 
-gameTitleButton.addEventListener("click", () => {
+function handleEasterEggTitleTap() {
   consoleClient.audio.unlock();
   if (lizardSpockEnabled) {
     triggerTitleShout("SPOCK!!");
@@ -252,13 +252,17 @@ gameTitleButton.addEventListener("click", () => {
   } else {
     soundManager.playEasterEggClickSound(titleClickCount);
   }
-});
+}
 
-easterEggBadge.addEventListener("click", () => {
+function handleEasterEggDisable() {
   consoleClient.audio.unlock();
   setLizardSpockMode(false);
   triggerTitleShout("CLASSIC RPS!");
-});
+}
+
+gameTitleButton.addEventListener("click", handleEasterEggTitleTap);
+
+easterEggBadge.addEventListener("click", handleEasterEggDisable);
 
 // ================= LOBBY RENDERING & CONTROLS =================
 
@@ -267,6 +271,9 @@ function broadcastLobbyState() {
   consoleClient.broadcast({
     type: "lobby",
     mode: selectedMode,
+    eliminationRule: selectedEliminationRule,
+    earlyRoundPacing: selectedEarlyRoundPacing,
+    finalsFormat: selectedFinalsFormat,
     lizardSpockEnabled,
     playerCount: getConnectedNamedPlayers().length,
   });
@@ -340,6 +347,7 @@ eliminationSelector.addEventListener("click", (event) => {
   if (!button) return;
   selectedEliminationRule = button.dataset.rule;
   setActivePill(eliminationSelector, "data-rule", selectedEliminationRule);
+  broadcastLobbyState();
 });
 
 pacingSelector.addEventListener("click", (event) => {
@@ -347,6 +355,7 @@ pacingSelector.addEventListener("click", (event) => {
   if (!button) return;
   selectedEarlyRoundPacing = button.dataset.pacing;
   setActivePill(pacingSelector, "data-pacing", selectedEarlyRoundPacing);
+  broadcastLobbyState();
 });
 
 finalsSelector.addEventListener("click", (event) => {
@@ -354,6 +363,7 @@ finalsSelector.addEventListener("click", (event) => {
   if (!button) return;
   selectedFinalsFormat = button.dataset.finals;
   setActivePill(finalsSelector, "data-finals", selectedFinalsFormat);
+  broadcastLobbyState();
 });
 
 musicToggleButton.addEventListener("click", () => {
@@ -1392,45 +1402,99 @@ consoleClient.onPlayerLeave(() => {
   }
 });
 
-consoleClient.onMessage((playerId, payload) => {
+consoleClient.onMainControllerMessage((payload) => {
   if (!payload || typeof payload !== "object") {
     return;
   }
 
-  if (playerId === consoleClient.getMainControllerId()) {
-    if (payload.type === "main_start_game") {
-      if (currentScreen === "lobby") {
+  if (payload.type === "main_start_game") {
+    if (currentScreen === "lobby") {
+      startGame();
+    }
+    return;
+  }
+  if (payload.type === "main_play_again") {
+    if (currentScreen === "champion") {
+      const players = getConnectedNamedPlayers();
+      if (players.length < 2 || players.length > 128) {
+        returnToLobby();
+      } else {
         startGame();
       }
-      return;
     }
-    if (payload.type === "main_play_again") {
-      if (currentScreen === "champion") {
-        const players = getConnectedNamedPlayers();
-        if (players.length < 2 || players.length > 128) {
-          returnToLobby();
-        } else {
-          startGame();
-        }
+    return;
+  }
+  if (payload.type === "main_set_mode") {
+    if (
+      currentScreen === "lobby" &&
+      (payload.mode === GameMode.VS_COMPUTER ||
+        payload.mode === GameMode.TOURNAMENT)
+    ) {
+      selectedMode = payload.mode;
+      setActivePill(modeSelector, "data-mode", selectedMode);
+      renderLobby();
+    }
+    return;
+  }
+  if (payload.type === "main_set_elimination_rule") {
+    if (
+      currentScreen === "lobby" &&
+      (payload.eliminationRule === EliminationRule.LOSERS_ONLY ||
+        payload.eliminationRule === EliminationRule.LOSERS_AND_TIES)
+    ) {
+      selectedEliminationRule = payload.eliminationRule;
+      setActivePill(
+        eliminationSelector,
+        "data-rule",
+        selectedEliminationRule
+      );
+      broadcastLobbyState();
+    }
+    return;
+  }
+  if (payload.type === "main_set_pacing") {
+    if (
+      currentScreen === "lobby" &&
+      (payload.earlyRoundPacing === EarlyRoundPacing.SYNCED ||
+        payload.earlyRoundPacing === EarlyRoundPacing.PER_MATCH)
+    ) {
+      selectedEarlyRoundPacing = payload.earlyRoundPacing;
+      setActivePill(pacingSelector, "data-pacing", selectedEarlyRoundPacing);
+      broadcastLobbyState();
+    }
+    return;
+  }
+  if (payload.type === "main_set_finals_format") {
+    if (
+      currentScreen === "lobby" &&
+      (payload.finalsFormat === FinalsFormat.BEST_OF_1 ||
+        payload.finalsFormat === FinalsFormat.BEST_OF_3_FINAL ||
+        payload.finalsFormat === FinalsFormat.BEST_OF_3_SEMIS_AND_FINAL)
+    ) {
+      selectedFinalsFormat = payload.finalsFormat;
+      setActivePill(finalsSelector, "data-finals", selectedFinalsFormat);
+      broadcastLobbyState();
+    }
+    return;
+  }
+  if (payload.type === "main_easter_egg_tap") {
+    if (currentScreen === "lobby") {
+      if (lizardSpockEnabled) {
+        handleEasterEggDisable();
+      } else {
+        handleEasterEggTitleTap();
       }
-      return;
     }
-    if (payload.type === "main_set_mode") {
-      if (
-        currentScreen === "lobby" &&
-        (payload.mode === GameMode.VS_COMPUTER ||
-          payload.mode === GameMode.TOURNAMENT)
-      ) {
-        selectedMode = payload.mode;
-        setActivePill(modeSelector, "data-mode", selectedMode);
-        renderLobby();
-      }
-      return;
-    }
-    if (payload.type === "main_return_to_lobby") {
-      returnToLobby();
-      return;
-    }
+    return;
+  }
+  if (payload.type === "main_return_to_lobby") {
+    returnToLobby();
+  }
+});
+
+consoleClient.onMessage((playerId, payload) => {
+  if (!payload || typeof payload !== "object") {
+    return;
   }
 
   if (payload.type !== "throw" || !activeEngine || currentScreen !== "playing") {

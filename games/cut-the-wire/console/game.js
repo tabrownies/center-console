@@ -1063,11 +1063,10 @@ consoleClient.onPlayerLeave(() => {
   if (phase === "lobby") updateLobbyUI();
 });
 
-consoleClient.onMessage((playerId, payload) => {
+consoleClient.onMainControllerMessage((payload) => {
   if (!payload || typeof payload !== "object") return;
 
   if (payload.type === "host_start_game") {
-    if (playerId !== consoleClient.getMainControllerId()) return;
     if (phase === "lobby") {
       startGame();
     } else if (phase === "ended") {
@@ -1081,13 +1080,14 @@ consoleClient.onMessage((playerId, payload) => {
   }
 
   if (payload.type === "host_return_to_lobby") {
-    if (playerId !== consoleClient.getMainControllerId()) return;
     if (phase !== "lobby") {
       returnToLobby();
     }
-    return;
   }
+});
 
+consoleClient.onMessage((playerId, payload) => {
+  if (!payload || typeof payload !== "object") return;
   if (phase !== "playing" || !engine) return;
 
   if (payload.type === "hover_wire" && typeof payload.wireId === "string") {

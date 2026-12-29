@@ -179,7 +179,56 @@ function setCampaignStartMission(level) {
     1,
     Math.min(CAMPAIGN_CONFIG.totalMissions, Math.round(level))
   );
+  if (gameMode === "campaign") {
+    startButton.textContent = `Start Mission ${campaignStartMission}`;
+  }
   renderCampaignPicker();
+  broadcastLobbyState();
+}
+
+/** @param {GameMode} nextMode */
+function setGameMode(nextMode) {
+  if (nextMode !== "pvp" && nextMode !== "campaign") return;
+  gameMode = nextMode;
+  renderModeUI();
+  updateLobbyUI();
+}
+
+/** @param {MapPoolSize} nextMapPool */
+function setMapPool(nextMapPool) {
+  if (nextMapPool !== "small" && nextMapPool !== "large") return;
+  manualPoolOverride = true;
+  if (selectedPool !== nextMapPool) {
+    selectedPool = nextMapPool;
+    selectedMapId = "random";
+  }
+  renderMapPicker();
+  broadcastLobbyState();
+}
+
+/** @param {string} nextMapId */
+function selectMap(nextMapId) {
+  if (nextMapId === "random") {
+    selectedMapId = "random";
+  } else {
+    const activePool = getActiveMapPool();
+    const matchingMap = activePool.find((map) => map.id === nextMapId);
+    if (!matchingMap) return;
+    selectedMapId = matchingMap.id;
+  }
+  renderMapPicker();
+  broadcastLobbyState();
+}
+
+function togglePowerups() {
+  if (gameMode === "campaign") {
+    campaignPowerUpsEnabled = !campaignPowerUpsEnabled;
+    renderCampaignPicker();
+  } else {
+    pvpPowerUpsEnabled = !pvpPowerUpsEnabled;
+    renderMapPicker();
+  }
+  broadcastLobbyState();
 }
 
 function renderCampaignPicker() {
@@ -271,8 +320,7 @@ function renderMapPicker() {
     card.appendChild(previewCanvas);
     card.appendChild(nameLabel);
     card.addEventListener("click", () => {
-      selectedMapId = mapDefinition.id;
-      renderMapPicker();
+      selectMap(mapDefinition.id);
     });
     mapGridElement.appendChild(card);
   }
@@ -290,65 +338,48 @@ function renderMapPicker() {
 }
 
 poolSmallButton.addEventListener("click", () => {
-  manualPoolOverride = true;
-  if (selectedPool !== "small") {
-    selectedPool = "small";
-    selectedMapId = "random";
-  }
-  renderMapPicker();
+  setMapPool("small");
 });
 
 poolLargeButton.addEventListener("click", () => {
-  manualPoolOverride = true;
-  if (selectedPool !== "large") {
-    selectedPool = "large";
-    selectedMapId = "random";
-  }
-  renderMapPicker();
+  setMapPool("large");
 });
 
 randomMapButton.addEventListener("click", () => {
-  selectedMapId = "random";
-  renderMapPicker();
+  selectMap("random");
 });
 
 powerupsToggleButton.addEventListener("click", () => {
   pvpPowerUpsEnabled = !pvpPowerUpsEnabled;
   renderMapPicker();
+  broadcastLobbyState();
 });
 
 campaignPowerupsButton.addEventListener("click", () => {
   campaignPowerUpsEnabled = !campaignPowerUpsEnabled;
   renderCampaignPicker();
+  broadcastLobbyState();
 });
 
 modePvpButton.addEventListener("click", () => {
-  gameMode = "pvp";
-  renderModeUI();
-  updateLobbyUI();
+  setGameMode("pvp");
 });
 
 modeCampaignButton.addEventListener("click", () => {
-  gameMode = "campaign";
-  renderModeUI();
-  updateLobbyUI();
+  setGameMode("campaign");
 });
 
 missionPrev10Button.addEventListener("click", () => {
   setCampaignStartMission(campaignStartMission - 10);
-  renderModeUI();
 });
 missionPrevButton.addEventListener("click", () => {
   setCampaignStartMission(campaignStartMission - 1);
-  renderModeUI();
 });
 missionNextButton.addEventListener("click", () => {
   setCampaignStartMission(campaignStartMission + 1);
-  renderModeUI();
 });
 missionNext10Button.addEventListener("click", () => {
   setCampaignStartMission(campaignStartMission + 10);
-  renderModeUI();
 });
 
 renderModeUI();
@@ -389,6 +420,32 @@ let puffs = [];
 let bursts = [];
 let screenShake = 0;
 
+function broadcastLobbyState() {
+  if (phase !== "lobby") return;
+  const readyPlayerIds = getReadyPlayerIds();
+  const lobbyPlayers = readyPlayerIds.map((playerId) => ({
+    name: consoleClient.getPlayerName(playerId) || playerId,
+    color: getPlayerColor(playerId).body,
+  }));
+  const activePoolMaps = getActiveMapPool().map((mapDefinition) => ({
+    id: mapDefinition.id,
+    name: mapDefinition.name,
+  }));
+  for (const playerId of readyPlayerIds) {
+    consoleClient.send(playerId, {
+      type: "lobby_state",
+      players: lobbyPlayers,
+      mode: gameMode,
+      mapPool: selectedPool,
+      selectedMapId,
+      maps: activePoolMaps,
+      powerupsEnabled: isPowerUpsEnabled(),
+      campaignStartMission,
+      maxCampaignMission: CAMPAIGN_CONFIG.totalMissions,
+    });
+  }
+}
+
 function updateLobbyUI() {
   const readyIds = getReadyPlayerIds();
   lobbyPlayersElement.innerHTML = readyIds
@@ -410,13 +467,7 @@ function updateLobbyUI() {
         renderMapPicker();
       }
     }
-    const lobbyPlayers = readyIds.map((id) => ({
-      name: consoleClient.getPlayerName(id) || id,
-      color: getPlayerColor(id).body,
-    }));
-    for (const id of readyIds) {
-      consoleClient.send(id, { type: "lobby_state", players: lobbyPlayers });
-    }
+    broadcastLobbyState();
   }
 }
 
@@ -1097,28 +1148,59 @@ function returnToLobby() {
   renderModeUI();
 }
 
-consoleClient.onMessage((playerId, message) => {
+consoleClient.onMainControllerMessage((message) => {
   if (!message || typeof message !== "object") return;
 
-  if (playerId === consoleClient.getMainControllerId()) {
-    if (message.type === "host_start_match" && phase === "lobby") {
+  if (phase === "lobby") {
+    if (message.type === "host_start_match") {
       startMatch();
       return;
     }
-    if (
-      message.type === "host_retry_campaign" &&
-      phase === "match_end" &&
-      gameMode === "campaign" &&
-      !campaignWon
-    ) {
-      retryCampaignMission();
+    if (message.type === "host_set_mode") {
+      setGameMode(message.mode);
       return;
     }
-    if (message.type === "host_return_lobby" && phase !== "lobby") {
-      returnToLobby();
+    if (message.type === "host_set_map_pool") {
+      setMapPool(message.mapPool);
+      return;
+    }
+    if (
+      message.type === "host_select_map" &&
+      typeof message.mapId === "string"
+    ) {
+      selectMap(message.mapId);
+      return;
+    }
+    if (message.type === "host_toggle_powerups") {
+      togglePowerups();
+      return;
+    }
+    if (
+      message.type === "host_set_campaign_mission" &&
+      typeof message.mission === "number" &&
+      Number.isFinite(message.mission)
+    ) {
+      setCampaignStartMission(message.mission);
       return;
     }
   }
+  if (
+    message.type === "host_retry_campaign" &&
+    phase === "match_end" &&
+    gameMode === "campaign" &&
+    !campaignWon
+  ) {
+    retryCampaignMission();
+    return;
+  }
+  if (message.type === "host_return_lobby" && phase !== "lobby") {
+    returnToLobby();
+    return;
+  }
+});
+
+consoleClient.onMessage((playerId, message) => {
+  if (!message || typeof message !== "object") return;
 
   // Drag-and-release fire at exact release angle
   if (

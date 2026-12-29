@@ -86,6 +86,9 @@ export interface ConsoleClient<
     callback: (playerId: string | null) => void
   ): () => void;
   onReturnToLauncher(callback: (playerId: string) => void): () => void;
+  onMainControllerMessage(
+    callback: (payload: TControllerToConsoleMessage, playerId: string) => void
+  ): () => void;
   onJoinInfoChange(
     callback: (information: ConsoleJoinInformation) => void
   ): () => void;
@@ -110,6 +113,7 @@ export interface ConsoleClient<
   broadcast(payload: TConsoleToControllerMessage): void;
   pingControllers(): void;
   setQueuePolicy(policy: QueuePolicy): void;
+  returnToLauncher(): Promise<void>;
   returnToLobby(): Promise<void>;
 }
 
@@ -144,6 +148,9 @@ export function createConsoleClient<
   const leaveListeners = new Set<(playerId: string) => void>();
   const mainControllerListeners = new Set<(playerId: string | null) => void>();
   const returnToLauncherListeners = new Set<(playerId: string) => void>();
+  const mainControllerMessageListeners = new Set<
+    (payload: TControllerToConsoleMessage, playerId: string) => void
+  >();
   const buttonDownListeners = new Set<
     (playerId: string, button: Button) => void
   >();
@@ -302,6 +309,16 @@ export function createConsoleClient<
         );
         return;
 
+      case "main_controller_message":
+        ensurePlayerState(message.playerId);
+        mainControllerMessageListeners.forEach((callback) =>
+          callback(
+            message.payload as TControllerToConsoleMessage,
+            message.playerId
+          )
+        );
+        return;
+
       case "game_message": {
         const state = ensurePlayerState(message.playerId);
 
@@ -404,6 +421,28 @@ export function createConsoleClient<
     return () => listeners.delete(callback);
   };
 
+  const returnToLauncher = async () => {
+    if (bridgeMode) {
+      postToShell({
+        __ccBridge: true,
+        channel: "action",
+        action: "return_to_lobby",
+      });
+      return;
+    }
+    try {
+      await fetch("/api/launcher/select", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ gameId: null }),
+      });
+    } finally {
+      if (typeof window !== "undefined") {
+        window.location.reload();
+      }
+    }
+  };
+
   return {
     get qrCodeUrl() {
       return dynamicQrCodeUrl;
@@ -427,6 +466,8 @@ export function createConsoleClient<
       subscribe(mainControllerListeners, callback),
     onReturnToLauncher: (callback) =>
       subscribe(returnToLauncherListeners, callback),
+    onMainControllerMessage: (callback) =>
+      subscribe(mainControllerMessageListeners, callback),
     onJoinInfoChange: (callback) => {
       const unsubscribe = subscribe(joinInfoListeners, callback);
       if (
@@ -488,26 +529,7 @@ export function createConsoleClient<
     pingControllers: () => sendRaw({ kind: "ping_controllers" }),
     setQueuePolicy: (policy) =>
       sendRaw({ kind: "set_queue_policy", policy }),
-    returnToLobby: async () => {
-      if (bridgeMode) {
-        postToShell({
-          __ccBridge: true,
-          channel: "action",
-          action: "return_to_lobby",
-        });
-        return;
-      }
-      try {
-        await fetch("/api/launcher/select", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ gameId: null }),
-        });
-      } finally {
-        if (typeof window !== "undefined") {
-          window.location.reload();
-        }
-      }
-    },
+    returnToLauncher,
+    returnToLobby: returnToLauncher,
   };
 }

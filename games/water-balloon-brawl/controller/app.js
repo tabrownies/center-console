@@ -37,6 +37,13 @@ const screens = {
 const waitTitle = requireElement("wait-title");
 const waitSubtitle = requireElement("wait-subtitle");
 const lobbyPlayersElement = requireElement("lobby-players");
+const waitHostActions = requireElement("wait-host-actions");
+const waitStartButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-start-button")
+);
+const waitLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-launcher-button")
+);
 const playerNameElement = requireElement("player-name");
 const balloonPipsElement = requireElement("balloon-pips");
 const statusBanner = requireElement("status-banner");
@@ -72,17 +79,39 @@ const hostCloseButton = /** @type {HTMLButtonElement} */ (
 let currentPhase = "lobby";
 let lobbyPlayerCount = 0;
 
-function updateHostMenuButtons() {
+function updateHostControls() {
+  const isMainController = controller.isMainController();
   const isLobby = currentPhase === "lobby";
   const isMatchEnd = currentPhase === "match_end";
+  const startLabel = isMatchEnd ? "Play Again" : "Start Brawl";
+  const startDisabled = isLobby && lobbyPlayerCount < 2;
+
   hostStartButton.classList.toggle("hidden", !isLobby && !isMatchEnd);
-  hostStartButton.textContent = isMatchEnd ? "Play Again" : "Start Brawl";
-  hostStartButton.disabled = isLobby && lobbyPlayerCount < 2;
+  hostStartButton.textContent = startLabel;
+  hostStartButton.disabled = startDisabled;
   hostLobbyButton.classList.toggle("hidden", isLobby);
+
+  const showWaitActions = isMainController && (isLobby || isMatchEnd);
+  waitHostActions.classList.toggle("hidden", !showWaitActions);
+  waitStartButton.textContent = startLabel;
+  waitStartButton.disabled = startDisabled;
+  mainMenuButton.setVisible(!isLobby);
+
+  if (isLobby) {
+    waitTitle.textContent = isMainController
+      ? lobbyPlayerCount >= 2
+        ? "Ready to Brawl!"
+        : "Waiting for players..."
+      : "Waiting for host to start...";
+    waitSubtitle.textContent =
+      lobbyPlayerCount >= 2
+        ? `${lobbyPlayerCount} players on deck`
+        : `${lobbyPlayerCount} / 2 players needed to start`;
+  }
 }
 
 function openHostMenu() {
-  updateHostMenuButtons();
+  updateHostControls();
   hostMenuBackdrop.classList.add("open");
 }
 
@@ -90,15 +119,17 @@ function closeHostMenu() {
   hostMenuBackdrop.classList.remove("open");
 }
 
-mountMainControllerMenuButton({
+const mainMenuButton = mountMainControllerMenuButton({
   controller,
   onOpenMenu: openHostMenu,
 });
+mainMenuButton.setVisible(false);
 
 controller.onMainControllerChange((isMainController) => {
   if (!isMainController) {
     closeHostMenu();
   }
+  updateHostControls();
 });
 
 hostMenuBackdrop.addEventListener("click", (event) => {
@@ -110,17 +141,25 @@ hostMenuBackdrop.addEventListener("click", (event) => {
 hostCloseButton.addEventListener("click", closeHostMenu);
 
 hostStartButton.addEventListener("click", () => {
-  controller.send({ type: "host_start_match" });
+  controller.sendMainControllerMessage({ type: "host_start_match" });
   closeHostMenu();
 });
 
 hostLobbyButton.addEventListener("click", () => {
-  controller.send({ type: "host_return_to_lobby" });
+  controller.sendMainControllerMessage({ type: "host_return_to_lobby" });
   closeHostMenu();
 });
 
 hostLauncherButton.addEventListener("click", () => {
   closeHostMenu();
+  controller.returnToLauncher();
+});
+
+waitStartButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_start_match" });
+});
+
+waitLauncherButton.addEventListener("click", () => {
   controller.returnToLauncher();
 });
 
@@ -296,25 +335,21 @@ controller.onMessage((message) => {
   if (message.type === "lobby_state") {
     currentPhase = "lobby";
     lobbyPlayerCount = (message.players ?? []).length;
-    updateHostMenuButtons();
-    showWaiting(
-      "Waiting for host to start...",
-      `${lobbyPlayerCount} players on deck`,
-      message.players ?? []
-    );
+    showWaiting("", "", message.players ?? []);
+    updateHostControls();
     return;
   }
 
   if (message.type === "waiting_next_game") {
     currentPhase = "playing";
-    updateHostMenuButtons();
+    updateHostControls();
     showWaiting("Brawl in progress", "Jump in when the next match starts!");
     return;
   }
 
   if (message.type === "brawl_state") {
     currentPhase = message.phase;
-    updateHostMenuButtons();
+    updateHostControls();
     if (message.phase === "match_end") {
       showWaiting(
         message.wins >= message.winsNeeded ? "🏆 POOLSIDE CHAMPION!" : "Match Over",

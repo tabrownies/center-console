@@ -662,13 +662,10 @@ consoleClient.onPlayerLeave(() => {
   }
 });
 
-consoleClient.onMessage((playerId, message) => {
+consoleClient.onMainControllerMessage((message) => {
   if (!message || typeof message !== "object") return;
 
   if (message.type === "host_action") {
-    if (playerId !== consoleClient.getMainControllerId()) {
-      return;
-    }
     if (message.action === "start_game") {
       if (phase === "lobby") {
         startMatch();
@@ -696,8 +693,11 @@ consoleClient.onMessage((playerId, message) => {
         startNextRound();
       }
     }
-    return;
   }
+});
+
+consoleClient.onMessage((playerId, message) => {
+  if (!message || typeof message !== "object") return;
 
   if (
     message.type === "submit_clue" &&

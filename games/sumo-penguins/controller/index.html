@@ -40,12 +40,31 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
+        gap: 8px;
+        padding-right: var(--cc-main-menu-clearance, 0px);
         font-weight: 800;
         font-size: 0.95rem;
+      }
+      html.cc-main-menu-visible #app {
+        padding-top: max(10px, env(safe-area-inset-top));
+      }
+      html.cc-main-menu-visible header {
+        min-height: 36px;
+        padding-right: calc(
+          max(0px, env(safe-area-inset-right, 0px) - 2px) +
+            var(--cc-main-menu-clearance, 0px)
+        );
       }
       .brand {
         color: #7dd3fc;
         letter-spacing: 0.04em;
+        flex-shrink: 0;
+      }
+      #player-badge {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .view {
         display: none;
@@ -59,6 +78,17 @@
       }
       .view.active {
         display: flex;
+      }
+      #view-wait {
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        justify-content: flex-start;
+        padding: 8px 0;
+      }
+      #view-wait::before,
+      #view-wait::after {
+        content: "";
+        margin: auto;
       }
       .card {
         width: 100%;
@@ -145,6 +175,85 @@
         color: #94a3b8;
         font-size: 0.95rem;
       }
+      #wait-host-actions,
+      #ended-host-actions {
+        width: min(340px, 100%);
+        margin-top: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      #wait-host-actions.hidden,
+      #ended-host-actions.hidden {
+        display: none;
+      }
+      .lobby-map-picker {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        background: rgba(15, 41, 74, 0.9);
+        border: 1.5px solid #1e4976;
+        border-radius: 12px;
+        padding: 10px;
+      }
+      .lobby-map-picker.hidden {
+        display: none;
+      }
+      .lobby-section-label {
+        font-size: 0.78rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #7dd3fc;
+      }
+      .map-pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        justify-content: center;
+      }
+      .map-pill {
+        width: auto;
+        max-width: none;
+        padding: 7px 11px;
+        border-radius: 999px;
+        border: 2px solid #1e4976;
+        background: #0b2545;
+        color: #e0f2fe;
+        font-size: 0.84rem;
+        font-weight: 800;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      .map-pill.active {
+        border-color: #fde047;
+        background: #16a34a;
+        color: #ffffff;
+      }
+      .host-menu-button {
+        width: 100%;
+        padding: 12px 16px;
+        border-radius: 10px;
+        border: 2.5px solid #18181b;
+        box-shadow: 3px 3px 0 #18181b;
+        background: #38bdf8;
+        color: #071930;
+        font-size: 0.98rem;
+        font-weight: 900;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      .host-menu-button.secondary {
+        background: #1e3a5f;
+        color: #e0f2fe;
+      }
+      .host-menu-button.danger {
+        background: #ef4444;
+        color: #ffffff;
+      }
+      .host-menu-button.hidden {
+        display: none;
+      }
     </style>
   </head>
   <body>
@@ -159,6 +268,29 @@
         <h2 id="wait-title">Waiting for host...</h2>
         <p id="wait-subtitle" class="muted"></p>
         <div id="lobby-players" class="pill-row"></div>
+        <div id="wait-host-actions" class="hidden">
+          <div id="wait-map-picker" class="lobby-map-picker hidden">
+            <div class="lobby-section-label">Iceberg Map</div>
+            <div id="wait-map-pills" class="map-pill-row"></div>
+          </div>
+          <button id="wait-start-button" type="button" class="host-menu-button">
+            ▶ Start Game
+          </button>
+          <button
+            id="wait-lobby-button"
+            type="button"
+            class="host-menu-button secondary hidden"
+          >
+            ↩ Return to Game Lobby
+          </button>
+          <button
+            id="wait-launcher-button"
+            type="button"
+            class="host-menu-button danger"
+          >
+            🏠 Back to Game Launcher
+          </button>
+        </div>
       </section>
 
       <!-- GAMEPLAY ARENA + SLINGSHOT AIM -->
@@ -168,6 +300,29 @@
           <canvas id="arena-canvas" width="900" height="900"></canvas>
         </div>
         <button id="lock-button" type="button">Lock In Aim</button>
+        <div id="ended-host-actions" class="hidden">
+          <button
+            id="ended-play-again-button"
+            type="button"
+            class="host-menu-button"
+          >
+            ▶ Play Again
+          </button>
+          <button
+            id="ended-lobby-button"
+            type="button"
+            class="host-menu-button secondary"
+          >
+            ↩ Return to Game Lobby
+          </button>
+          <button
+            id="ended-launcher-button"
+            type="button"
+            class="host-menu-button danger"
+          >
+            🏠 Back to Game Launcher
+          </button>
+        </div>
       </section>
     </div>
 

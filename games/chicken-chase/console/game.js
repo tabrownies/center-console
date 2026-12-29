@@ -143,6 +143,33 @@ function loadMapScene(map) {
   cowboyMeshes.length = 0;
 }
 
+/** @type {import("../types.js").LobbyMapSummary[]} */
+const LOBBY_MAPS = MAPS.map((mapDefinition) => ({
+  id: mapDefinition.id,
+  name: mapDefinition.name,
+}));
+
+/** @param {string} mapId */
+function selectLobbyMap(mapId) {
+  if (mapId === "random") {
+    selectedMapId = "random";
+    renderMapPicker();
+    if (phase === "lobby") {
+      updateLobbyUI();
+    }
+    return;
+  }
+
+  const matchedMap = MAPS.find((mapDefinition) => mapDefinition.id === mapId);
+  if (!matchedMap) return;
+  selectedMapId = matchedMap.id;
+  loadMapScene(matchedMap);
+  renderMapPicker();
+  if (phase === "lobby") {
+    updateLobbyUI();
+  }
+}
+
 function renderMapPicker() {
   randomMapButton.classList.toggle("active", selectedMapId === "random");
   mapGridElement.innerHTML = "";
@@ -168,9 +195,7 @@ function renderMapPicker() {
     card.appendChild(name);
     card.appendChild(sub);
     card.addEventListener("click", () => {
-      selectedMapId = map.id;
-      loadMapScene(map);
-      renderMapPicker();
+      selectLobbyMap(map.id);
     });
     mapGridElement.appendChild(card);
   }
@@ -185,8 +210,7 @@ function renderMapPicker() {
 }
 
 randomMapButton.addEventListener("click", () => {
-  selectedMapId = "random";
-  renderMapPicker();
+  selectLobbyMap("random");
 });
 
 renderMapPicker();
@@ -253,6 +277,7 @@ function updateLobbyUI() {
 
   if (phase === "lobby") {
     const lobbyPlayers = readyIds.map((playerId) => ({
+      playerId,
       name: consoleClient.getPlayerName(playerId) ?? "",
       isChicken: playerId === selectedChickenId,
     }));
@@ -260,6 +285,8 @@ function updateLobbyUI() {
       consoleClient.send(playerId, {
         type: "lobby_state",
         players: lobbyPlayers,
+        selectedMapId,
+        maps: LOBBY_MAPS,
       });
     }
   }
@@ -489,15 +516,28 @@ function returnToLobby() {
 startButton.addEventListener("click", startMatch);
 restartButton.addEventListener("click", returnToLobby);
 
-consoleClient.onMessage((playerId, message) => {
-  if (playerId !== consoleClient.getMainControllerId()) return;
+consoleClient.onMainControllerMessage((message) => {
   if (!message || typeof message !== "object") return;
+
+  if (message.type === "host_select_chicken" && phase === "lobby") {
+    const readyIds = getReadyPlayerIds();
+    if (readyIds.includes(message.playerId)) {
+      selectedChickenId = message.playerId;
+      updateLobbyUI();
+    }
+    return;
+  }
 
   if (message.type === "host_random_chicken" && phase === "lobby") {
     const readyIds = getReadyPlayerIds();
     if (readyIds.length < 2) return;
     selectedChickenId = readyIds[Math.floor(Math.random() * readyIds.length)];
     updateLobbyUI();
+    return;
+  }
+
+  if (message.type === "host_select_map" && phase === "lobby") {
+    selectLobbyMap(message.mapId);
     return;
   }
 

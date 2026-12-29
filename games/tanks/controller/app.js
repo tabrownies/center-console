@@ -6,7 +6,9 @@ import { preventMobileZoom } from "/sdk/controller/touch.js";
 /**
  * @typedef {import("../types.js").ConsoleToControllerMessage} ConsoleToControllerMessage
  * @typedef {import("../types.js").ControllerToConsoleMessage} ControllerToConsoleMessage
+ * @typedef {import("../types.js").LobbyMapOption} LobbyMapOption
  * @typedef {import("../types.js").LobbyPlayerSummary} LobbyPlayerSummary
+ * @typedef {import("../types.js").MapPoolSize} MapPoolSize
  */
 
 /** @type {import("/sdk/controller.js").ControllerClient<ControllerToConsoleMessage, ConsoleToControllerMessage>} */
@@ -32,6 +34,54 @@ const screens = {
 const waitTitle = requireElement("wait-title");
 const waitSubtitle = requireElement("wait-subtitle");
 const lobbyPlayersElement = requireElement("lobby-players");
+const waitHostActions = requireElement("wait-host-actions");
+const hostLobbySettings = requireElement("host-lobby-settings");
+const hostModePvpButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-mode-pvp-button")
+);
+const hostModeCampaignButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-mode-campaign-button")
+);
+const hostPvpSettings = requireElement("host-pvp-settings");
+const hostCampaignSettings = requireElement("host-campaign-settings");
+const hostPoolSmallButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-pool-small-button")
+);
+const hostPoolLargeButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-pool-large-button")
+);
+const hostPvpPowerupsButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-pvp-powerups-button")
+);
+const hostMapPillsElement = requireElement("host-map-pills");
+const hostMissionDecreaseTenButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-mission-decrease-ten-button")
+);
+const hostMissionDecreaseOneButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-mission-decrease-one-button")
+);
+const hostMissionLabel = requireElement("host-mission-label");
+const hostMissionIncreaseOneButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-mission-increase-one-button")
+);
+const hostMissionIncreaseTenButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-mission-increase-ten-button")
+);
+const hostCampaignPowerupsButton = /** @type {HTMLButtonElement} */ (
+  requireElement("host-campaign-powerups-button")
+);
+const waitStartButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-start-button")
+);
+const waitRetryButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-retry-button")
+);
+const waitLobbyButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-lobby-button")
+);
+const waitLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-launcher-button")
+);
 
 const tankNameElement = requireElement("tank-name");
 const shellPipsElement = requireElement("shell-pips");
@@ -295,7 +345,115 @@ function renderPips(container, filled, total, className) {
 let currentPhase = "lobby";
 /** @type {import("../types.js").GameMode} */
 let currentMode = "pvp";
+/** @type {MapPoolSize} */
+let currentMapPool = "small";
+let currentSelectedMapId = "random";
+/** @type {LobbyMapOption[]} */
+let currentMapOptions = [];
+let currentPowerupsEnabled = true;
+let currentCampaignStartMission = 1;
+let maximumCampaignMission = 100;
 let currentCampaignWon = false;
+let lobbyPlayerCount = 0;
+
+function renderHostLobbySettings() {
+  const isCampaign = currentMode === "campaign";
+  hostModePvpButton.classList.toggle("active", !isCampaign);
+  hostModeCampaignButton.classList.toggle("active", isCampaign);
+  hostPvpSettings.classList.toggle("hidden", isCampaign);
+  hostCampaignSettings.classList.toggle("hidden", !isCampaign);
+
+  const powerupsLabel = currentPowerupsEnabled
+    ? "🪂 Power-Ups: ON"
+    : "🪂 Power-Ups: OFF";
+
+  if (!isCampaign) {
+    hostPoolSmallButton.classList.toggle("active", currentMapPool === "small");
+    hostPoolLargeButton.classList.toggle("active", currentMapPool === "large");
+    hostPvpPowerupsButton.classList.toggle("toggle-on", currentPowerupsEnabled);
+    hostPvpPowerupsButton.textContent = powerupsLabel;
+
+    hostMapPillsElement.innerHTML = "";
+
+    const randomButton = document.createElement("button");
+    randomButton.type = "button";
+    randomButton.className = `host-map-pill${
+      currentSelectedMapId === "random" ? " random-active" : ""
+    }`;
+    randomButton.textContent = "🎲 Random";
+    randomButton.addEventListener("click", () => {
+      controller.sendMainControllerMessage({ type: "host_select_map", mapId: "random" });
+    });
+    hostMapPillsElement.appendChild(randomButton);
+
+    for (const mapOption of currentMapOptions) {
+      const mapButton = document.createElement("button");
+      mapButton.type = "button";
+      mapButton.className = `host-map-pill${
+        currentSelectedMapId === mapOption.id ? " active" : ""
+      }`;
+      mapButton.textContent = mapOption.name;
+      mapButton.addEventListener("click", () => {
+        controller.sendMainControllerMessage({ type: "host_select_map", mapId: mapOption.id });
+      });
+      hostMapPillsElement.appendChild(mapButton);
+    }
+  } else {
+    hostMissionLabel.textContent = `Mission ${currentCampaignStartMission} / ${maximumCampaignMission}`;
+    hostMissionDecreaseTenButton.disabled = currentCampaignStartMission <= 1;
+    hostMissionDecreaseOneButton.disabled = currentCampaignStartMission <= 1;
+    hostMissionIncreaseOneButton.disabled =
+      currentCampaignStartMission >= maximumCampaignMission;
+    hostMissionIncreaseTenButton.disabled =
+      currentCampaignStartMission >= maximumCampaignMission;
+    hostCampaignPowerupsButton.classList.toggle(
+      "toggle-on",
+      currentPowerupsEnabled
+    );
+    hostCampaignPowerupsButton.textContent = powerupsLabel;
+  }
+}
+
+function updateHostControls() {
+  const isMainController = controller.isMainController();
+  const isLobby = currentPhase === "lobby";
+  const isMatchEnd = currentPhase === "match_end";
+  const minimumPlayers = currentMode === "campaign" ? 1 : 2;
+  const startLabel =
+    currentMode === "campaign" ? "▶ Start Campaign" : "▶ Start Battle";
+
+  mainMenuButton.setVisible(!(isLobby || isMatchEnd));
+
+  const showWaitActions = isMainController && (isLobby || isMatchEnd);
+  waitHostActions.classList.toggle("hidden", !showWaitActions);
+  hostLobbySettings.classList.toggle("hidden", !(isMainController && isLobby));
+
+  if (isMainController && isLobby) {
+    renderHostLobbySettings();
+  }
+
+  waitStartButton.classList.toggle("hidden", !isLobby);
+  waitStartButton.textContent = startLabel;
+  waitStartButton.disabled = lobbyPlayerCount < minimumPlayers;
+
+  const showRetry = isMatchEnd && currentMode === "campaign" && !currentCampaignWon;
+  waitRetryButton.classList.toggle("hidden", !showRetry);
+  waitLobbyButton.classList.toggle("hidden", !isMatchEnd);
+
+  if (isLobby) {
+    waitTitle.textContent = isMainController
+      ? lobbyPlayerCount >= minimumPlayers
+        ? currentMode === "campaign"
+          ? "Ready for Campaign!"
+          : "Ready for Battle!"
+        : "Waiting for players..."
+      : "Waiting for host to start...";
+    waitSubtitle.textContent =
+      lobbyPlayerCount >= minimumPlayers
+        ? `${lobbyPlayerCount} tank${lobbyPlayerCount === 1 ? "" : "s"} ready`
+        : `${lobbyPlayerCount} / ${minimumPlayers} tanks needed to start`;
+  }
+}
 
 /** @returns {HTMLDivElement} */
 function createHostMenuModal() {
@@ -400,11 +558,20 @@ function openHostMenu() {
   actionContainer.innerHTML = "";
 
   if (currentPhase === "lobby") {
-    actionContainer.appendChild(
-      createHostMenuButton("▶ Start Battle", "#f59e0b", "#1c1917", () => {
-        controller.send({ type: "host_start_match" });
-      })
+    const minimumPlayers = currentMode === "campaign" ? 1 : 2;
+    const startButton = createHostMenuButton(
+      currentMode === "campaign" ? "▶ Start Campaign" : "▶ Start Battle",
+      "#f59e0b",
+      "#1c1917",
+      () => {
+        controller.sendMainControllerMessage({ type: "host_start_match" });
+      }
     );
+    startButton.disabled = lobbyPlayerCount < minimumPlayers;
+    if (startButton.disabled) {
+      startButton.style.opacity = "0.45";
+    }
+    actionContainer.appendChild(startButton);
   } else {
     if (
       currentPhase === "match_end" &&
@@ -413,13 +580,13 @@ function openHostMenu() {
     ) {
       actionContainer.appendChild(
         createHostMenuButton("↻ Retry Mission", "#f59e0b", "#1c1917", () => {
-          controller.send({ type: "host_retry_campaign" });
+          controller.sendMainControllerMessage({ type: "host_retry_campaign" });
         })
       );
     }
     actionContainer.appendChild(
       createHostMenuButton("↩ Return to Game Lobby", "#d97706", "#1c1917", () => {
-        controller.send({ type: "host_return_lobby" });
+        controller.sendMainControllerMessage({ type: "host_return_lobby" });
       })
     );
   }
@@ -436,13 +603,83 @@ function openHostMenu() {
   hostMenuBackdrop.style.display = "flex";
 }
 
-mountMainControllerMenuButton({
+const mainMenuButton = mountMainControllerMenuButton({
   controller,
   onOpenMenu: openHostMenu,
 });
+mainMenuButton.setVisible(false);
 
 controller.onMainControllerChange((isMainController) => {
   if (!isMainController) closeHostMenu();
+  updateHostControls();
+});
+
+hostModePvpButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_set_mode", mode: "pvp" });
+});
+
+hostModeCampaignButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_set_mode", mode: "campaign" });
+});
+
+hostPoolSmallButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_set_map_pool", mapPool: "small" });
+});
+
+hostPoolLargeButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_set_map_pool", mapPool: "large" });
+});
+
+hostPvpPowerupsButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_toggle_powerups" });
+});
+
+hostCampaignPowerupsButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_toggle_powerups" });
+});
+
+/** @param {number} missionDelta */
+function stepCampaignMission(missionDelta) {
+  const targetMission = Math.max(
+    1,
+    Math.min(maximumCampaignMission, currentCampaignStartMission + missionDelta)
+  );
+  controller.sendMainControllerMessage({
+    type: "host_set_campaign_mission",
+    mission: targetMission,
+  });
+}
+
+hostMissionDecreaseTenButton.addEventListener("click", () => {
+  stepCampaignMission(-10);
+});
+
+hostMissionDecreaseOneButton.addEventListener("click", () => {
+  stepCampaignMission(-1);
+});
+
+hostMissionIncreaseOneButton.addEventListener("click", () => {
+  stepCampaignMission(1);
+});
+
+hostMissionIncreaseTenButton.addEventListener("click", () => {
+  stepCampaignMission(10);
+});
+
+waitStartButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_start_match" });
+});
+
+waitRetryButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_retry_campaign" });
+});
+
+waitLobbyButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_return_lobby" });
+});
+
+waitLauncherButton.addEventListener("click", () => {
+  controller.returnToLauncher();
 });
 
 controller.onMessage((message) => {
@@ -450,17 +687,43 @@ controller.onMessage((message) => {
 
   if (message.type === "lobby_state") {
     currentPhase = "lobby";
+    if (message.mode) {
+      currentMode = message.mode;
+    }
+    if (message.mapPool) {
+      currentMapPool = message.mapPool;
+    }
+    if (typeof message.selectedMapId === "string") {
+      currentSelectedMapId = message.selectedMapId;
+    }
+    if (Array.isArray(message.maps)) {
+      currentMapOptions = message.maps;
+    }
+    if (typeof message.powerupsEnabled === "boolean") {
+      currentPowerupsEnabled = message.powerupsEnabled;
+    }
+    if (
+      typeof message.campaignStartMission === "number" &&
+      Number.isFinite(message.campaignStartMission)
+    ) {
+      currentCampaignStartMission = message.campaignStartMission;
+    }
+    if (
+      typeof message.maxCampaignMission === "number" &&
+      Number.isFinite(message.maxCampaignMission)
+    ) {
+      maximumCampaignMission = message.maxCampaignMission;
+    }
     const readyPlayers = message.players ?? [];
-    showWaiting(
-      "Waiting for host to start...",
-      `${readyPlayers.length} tank${readyPlayers.length === 1 ? "" : "s"} ready`,
-      readyPlayers
-    );
+    lobbyPlayerCount = readyPlayers.length;
+    showWaiting("", "", readyPlayers);
+    updateHostControls();
     return;
   }
 
   if (message.type === "waiting_next_game") {
     currentPhase = "playing";
+    updateHostControls();
     showWaiting("Battle in progress", "You can join when the next match starts!");
     return;
   }
@@ -469,6 +732,7 @@ controller.onMessage((message) => {
     currentPhase = message.phase;
     currentMode = message.mode;
     currentCampaignWon = Boolean(message.campaignWon);
+    updateHostControls();
     if (message.dragAim) consoleSupportsDragAim = true;
     if (message.phase === "match_end") {
       if (message.mode === "campaign") {

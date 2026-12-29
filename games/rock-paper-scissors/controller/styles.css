@@ -54,6 +54,10 @@ body.lizard-spock-active {
   gap: 14px;
 }
 
+html.cc-main-menu-visible .view {
+  padding-top: calc(max(10px, var(--safe-top)) + 46px);
+}
+
 .hidden {
   display: none !important;
 }
@@ -74,7 +78,18 @@ body.lizard-spock-active {
 
 /* ================= STATUS VIEW ================= */
 
-#status-view,
+#status-view {
+  align-items: center;
+  justify-content: flex-start;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.status-card {
+  margin: auto 0;
+  flex-shrink: 0;
+}
+
 #locked-view,
 #beat-view,
 #result-view {
@@ -126,6 +141,81 @@ body.lizard-spock-active {
 .secondary-button:active {
   transform: translate(2px, 2px);
   box-shadow: 1px 1px 0 var(--ink);
+}
+
+.status-host-actions {
+  width: 100%;
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lobby-options-panel {
+  width: 100%;
+  background: var(--poster-soft);
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  text-align: left;
+}
+
+.lobby-options-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.lobby-option-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lobby-option-label {
+  font-size: 0.7rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #475569;
+}
+
+.lobby-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lobby-pill-button {
+  flex: 1 1 auto;
+  appearance: none;
+  background: #ffffff;
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 2px 2px 0 var(--ink);
+  padding: 7px 9px;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 80ms ease, box-shadow 80ms ease, background 100ms ease;
+}
+
+.lobby-pill-button:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.lobby-pill-button.active {
+  background: var(--cobalt);
+  color: #ffffff;
 }
 
 /* ================= PICK VIEW ================= */
@@ -580,6 +670,11 @@ body.lizard-spock-active {
 
 .main-menu-button.hidden {
   display: none;
+}
+
+.main-menu-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .main-menu-primary {

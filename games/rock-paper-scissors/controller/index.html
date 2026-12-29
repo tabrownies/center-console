@@ -22,6 +22,71 @@
       <button id="change-name-button" type="button" class="secondary-button hidden">
         Change Name
       </button>
+      <div id="status-host-actions" class="status-host-actions hidden">
+        <div id="status-lobby-options" class="lobby-options-panel">
+          <div class="lobby-option-group">
+            <div class="lobby-option-label">Game Mode</div>
+            <div id="status-mode-selector" class="lobby-pill-row">
+              <button type="button" class="lobby-pill-button active" data-mode="vs_computer">
+                Vs. Computer
+              </button>
+              <button type="button" class="lobby-pill-button" data-mode="tournament">
+                Tournament
+              </button>
+            </div>
+          </div>
+
+          <div id="status-vs-computer-options" class="lobby-option-group">
+            <div class="lobby-option-label">Elimination Rule</div>
+            <div id="status-elimination-selector" class="lobby-pill-row">
+              <button type="button" class="lobby-pill-button active" data-rule="losers_only">
+                Only Losers Out
+              </button>
+              <button type="button" class="lobby-pill-button" data-rule="losers_and_ties">
+                Losers &amp; Ties Out
+              </button>
+            </div>
+          </div>
+
+          <div id="status-tournament-options" class="lobby-options-subsection hidden">
+            <div class="lobby-option-group">
+              <div class="lobby-option-label">Early Round Pacing</div>
+              <div id="status-pacing-selector" class="lobby-pill-row">
+                <button type="button" class="lobby-pill-button active" data-pacing="synced">
+                  Synced Rounds
+                </button>
+                <button type="button" class="lobby-pill-button" data-pacing="per_match">
+                  Fast Per-Match
+                </button>
+              </div>
+            </div>
+
+            <div class="lobby-option-group">
+              <div class="lobby-option-label">Semis &amp; Grand Final</div>
+              <div id="status-finals-selector" class="lobby-pill-row">
+                <button type="button" class="lobby-pill-button" data-finals="best_of_1">
+                  Best of 1
+                </button>
+                <button type="button" class="lobby-pill-button active" data-finals="best_of_3_final">
+                  Bo3 Final
+                </button>
+                <button type="button" class="lobby-pill-button" data-finals="best_of_3_semis_and_final">
+                  Bo3 Semis &amp; Final
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button id="status-start-button" type="button" class="main-menu-button main-menu-primary">
+          Start Showdown
+        </button>
+        <button id="status-lobby-button" type="button" class="main-menu-button main-menu-secondary hidden">
+          Return to Game Lobby
+        </button>
+        <button id="status-launcher-button" type="button" class="main-menu-button main-menu-accent">
+          Back to Game Launcher
+        </button>
+      </div>
     </div>
   </section>
 

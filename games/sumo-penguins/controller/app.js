@@ -9,7 +9,9 @@ import { drawArena } from "/console/render.js";
  * @typedef {import("../types.js").ConsoleToControllerMessage} ConsoleToControllerMessage
  * @typedef {import("../types.js").ControllerToConsoleMessage} ControllerToConsoleMessage
  * @typedef {import("../types.js").GameStateControllerMessage} GameStateControllerMessage
+ * @typedef {import("../types.js").LobbyMapSummary} LobbyMapSummary
  * @typedef {import("../types.js").LobbyPlayer} LobbyPlayer
+ * @typedef {import("../types.js").MapSelection} MapSelection
  * @typedef {import("../types.js").Vector2D} Vector2D
  */
 
@@ -44,10 +46,32 @@ const playerBadge = requireElement("player-badge");
 const waitTitle = requireElement("wait-title");
 const waitSubtitle = requireElement("wait-subtitle");
 const lobbyPlayersElement = requireElement("lobby-players");
+const waitHostActions = requireElement("wait-host-actions");
+const waitMapPicker = requireElement("wait-map-picker");
+const waitMapPills = requireElement("wait-map-pills");
+const waitStartButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-start-button")
+);
+const waitLobbyButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-lobby-button")
+);
+const waitLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("wait-launcher-button")
+);
 const statusBanner = requireElement("status-banner");
 const arenaCanvas = /** @type {HTMLCanvasElement} */ (requireElement("arena-canvas"));
 const arenaContext = requireRenderingContext(arenaCanvas);
 const lockButton = /** @type {HTMLButtonElement} */ (requireElement("lock-button"));
+const endedHostActions = requireElement("ended-host-actions");
+const endedPlayAgainButton = /** @type {HTMLButtonElement} */ (
+  requireElement("ended-play-again-button")
+);
+const endedLobbyButton = /** @type {HTMLButtonElement} */ (
+  requireElement("ended-lobby-button")
+);
+const endedLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("ended-launcher-button")
+);
 
 const views = {
   wait: requireElement("view-wait"),
@@ -291,6 +315,76 @@ function showWaiting(title, subtitle = "", players = []) {
 
 /** @type {import("../types.js").GamePhase} */
 let currentPhase = "lobby";
+let lobbyPlayerCount = 0;
+/** @type {MapSelection} */
+let selectedMapId = "random";
+/** @type {LobbyMapSummary[]} */
+let lobbyMaps = [];
+
+function renderLobbyMapPicker() {
+  const showMapPicker = controller.isMainController() && currentPhase === "lobby";
+  waitMapPicker.classList.toggle("hidden", !showMapPicker);
+  if (!showMapPicker) return;
+
+  waitMapPills.innerHTML = "";
+  /** @type {Array<{ id: MapSelection, label: string }>} */
+  const mapOptions = [
+    { id: "random", label: "🎲 Random" },
+    ...lobbyMaps.map((mapDefinition) => ({
+      id: mapDefinition.id,
+      label: mapDefinition.name,
+    })),
+  ];
+
+  for (const mapOption of mapOptions) {
+    const optionButton = document.createElement("button");
+    optionButton.type = "button";
+    optionButton.className = `map-pill${selectedMapId === mapOption.id ? " active" : ""}`;
+    optionButton.textContent = mapOption.label;
+    optionButton.addEventListener("click", () => {
+      selectedMapId = mapOption.id;
+      renderLobbyMapPicker();
+      controller.sendMainControllerMessage({ type: "host_select_map", mapId: mapOption.id });
+    });
+    waitMapPills.appendChild(optionButton);
+  }
+}
+
+function updateHostControls() {
+  const isMainController = controller.isMainController();
+  const isLobby = currentPhase === "lobby";
+  const isIntro = currentPhase === "intro";
+  const isEnded = currentPhase === "ended";
+  const minimumPlayers = 2;
+
+  mainMenuButton.setVisible(!(isLobby || isIntro || isEnded));
+
+  const showWaitActions = isMainController && (isLobby || isIntro);
+  waitHostActions.classList.toggle("hidden", !showWaitActions);
+  renderLobbyMapPicker();
+  waitStartButton.textContent = isIntro ? "▶ Start Round" : "▶ Start Game";
+  waitStartButton.disabled = isLobby && lobbyPlayerCount < minimumPlayers;
+  waitLobbyButton.classList.toggle("hidden", !isIntro);
+
+  endedHostActions.classList.toggle("hidden", !(isMainController && isEnded));
+
+  if (isLobby) {
+    waitTitle.textContent = isMainController
+      ? lobbyPlayerCount >= minimumPlayers
+        ? "Ready to Rumble!"
+        : "Waiting for players..."
+      : "Waiting for host to start...";
+    waitSubtitle.textContent =
+      lobbyPlayerCount >= minimumPlayers
+        ? `${lobbyPlayerCount} players ready`
+        : `${lobbyPlayerCount} / ${minimumPlayers} players needed to start`;
+  } else if (isIntro) {
+    waitTitle.textContent = "Look at the TV!";
+    waitSubtitle.textContent = isMainController
+      ? "Start the round when everyone is ready!"
+      : "Quick rules before the ice battle begins...";
+  }
+}
 
 /** @returns {HTMLDivElement} */
 function createHostMenuModal() {
@@ -395,39 +489,44 @@ function openHostMenu() {
   actionContainer.innerHTML = "";
 
   if (currentPhase === "lobby") {
-    actionContainer.appendChild(
-      createHostMenuButton("▶ Start Game", "#38bdf8", "#071930", () => {
-        controller.send({ type: "host_start_game" });
-      })
+    const startButton = createHostMenuButton(
+      "▶ Start Game",
+      "#38bdf8",
+      "#071930",
+      () => {
+        controller.sendMainControllerMessage({ type: "host_start_game" });
+      }
     );
+    startButton.disabled = lobbyPlayerCount < 2;
+    actionContainer.appendChild(startButton);
   } else if (currentPhase === "intro") {
     actionContainer.appendChild(
       createHostMenuButton("▶ Start Round", "#38bdf8", "#071930", () => {
-        controller.send({ type: "host_start_game" });
+        controller.sendMainControllerMessage({ type: "host_start_game" });
       })
     );
     actionContainer.appendChild(
       createHostMenuButton("↩ Return to Game Lobby", "#1e3a5f", "#e0f2fe", () => {
-        controller.send({ type: "host_return_lobby" });
+        controller.sendMainControllerMessage({ type: "host_return_lobby" });
       })
     );
   } else {
     if (currentPhase === "aiming") {
       actionContainer.appendChild(
         createHostMenuButton("🚀 Launch Now", "#38bdf8", "#071930", () => {
-          controller.send({ type: "host_launch_now" });
+          controller.sendMainControllerMessage({ type: "host_launch_now" });
         })
       );
     } else if (currentPhase === "ended") {
       actionContainer.appendChild(
         createHostMenuButton("▶ Play Again", "#38bdf8", "#071930", () => {
-          controller.send({ type: "host_play_again" });
+          controller.sendMainControllerMessage({ type: "host_play_again" });
         })
       );
     }
     actionContainer.appendChild(
       createHostMenuButton("↩ Return to Game Lobby", "#1e3a5f", "#e0f2fe", () => {
-        controller.send({ type: "host_return_lobby" });
+        controller.sendMainControllerMessage({ type: "host_return_lobby" });
       })
     );
   }
@@ -444,13 +543,39 @@ function openHostMenu() {
   hostMenuBackdrop.style.display = "flex";
 }
 
-mountMainControllerMenuButton({
+const mainMenuButton = mountMainControllerMenuButton({
   controller,
   onOpenMenu: openHostMenu,
 });
+mainMenuButton.setVisible(false);
 
 controller.onMainControllerChange((isMainController) => {
   if (!isMainController) closeHostMenu();
+  updateHostControls();
+});
+
+waitStartButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_start_game" });
+});
+
+waitLobbyButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_return_lobby" });
+});
+
+waitLauncherButton.addEventListener("click", () => {
+  controller.returnToLauncher();
+});
+
+endedPlayAgainButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_play_again" });
+});
+
+endedLobbyButton.addEventListener("click", () => {
+  controller.sendMainControllerMessage({ type: "host_return_lobby" });
+});
+
+endedLauncherButton.addEventListener("click", () => {
+  controller.returnToLauncher();
 });
 
 controller.onMessage((message) => {
@@ -467,16 +592,17 @@ controller.onMessage((message) => {
 
   if (message.type === "lobby_state") {
     currentPhase = "lobby";
-    showWaiting(
-      "Waiting for host to start...",
-      `${(message.players ?? []).length} players ready`,
-      message.players ?? []
-    );
+    lobbyPlayerCount = (message.players ?? []).length;
+    selectedMapId = message.selectedMapId ?? "random";
+    lobbyMaps = message.maps ?? [];
+    showWaiting("", "", message.players ?? []);
+    updateHostControls();
     return;
   }
 
   if (message.type === "waiting_next_game") {
     currentPhase = "aiming";
+    updateHostControls();
     showWaiting(
       "Round in progress",
       "You can join once the current round finishes!"
@@ -487,11 +613,13 @@ controller.onMessage((message) => {
   if (message.type === "intro") {
     currentPhase = "intro";
     showWaiting("Look at the TV!", "Quick rules before the ice battle begins...");
+    updateHostControls();
     return;
   }
 
   if (message.type === "game_state") {
     currentPhase = message.phase;
+    updateHostControls();
     if (message.phase === "ended") {
       lastTurnNumber = 0;
     } else if (message.turnNumber !== lastTurnNumber) {

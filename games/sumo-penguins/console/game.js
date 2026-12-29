@@ -121,6 +121,25 @@ let nextIceRadius = CONFIG.initialIceRadius;
 let innerHoleRadius = 0;
 let nextInnerHoleRadius = 0;
 
+/** @type {import("../types.js").LobbyMapSummary[]} */
+const LOBBY_MAPS = MAPS.map((mapDefinition) => ({
+  id: mapDefinition.id,
+  name: mapDefinition.name,
+}));
+
+/** @param {MapSelection} mapId */
+function selectLobbyMap(mapId) {
+  const isValidMap =
+    mapId === "random" ||
+    MAPS.some((mapDefinition) => mapDefinition.id === mapId);
+  if (!isValidMap) return;
+  selectedMapId = mapId;
+  renderMapPicker();
+  if (phase === "lobby") {
+    updateLobbyUI();
+  }
+}
+
 function renderMapPicker() {
   randomMapButton.classList.toggle("active", selectedMapId === "random");
   mapGridElement.innerHTML = "";
@@ -146,8 +165,7 @@ function renderMapPicker() {
     card.appendChild(nameLabel);
     card.appendChild(subLabel);
     card.addEventListener("click", () => {
-      selectedMapId = mapDefinition.id;
-      renderMapPicker();
+      selectLobbyMap(mapDefinition.id);
     });
     mapGridElement.appendChild(card);
   }
@@ -162,8 +180,7 @@ function renderMapPicker() {
 }
 
 randomMapButton.addEventListener("click", () => {
-  selectedMapId = "random";
-  renderMapPicker();
+  selectLobbyMap("random");
 });
 
 renderMapPicker();
@@ -220,6 +237,8 @@ function updateLobbyUI() {
       consoleClient.send(playerId, {
         type: "lobby_state",
         players: lobbyPlayers,
+        selectedMapId,
+        maps: LOBBY_MAPS,
       });
     }
   }
@@ -771,31 +790,37 @@ consoleClient.onPlayerLeave(() => {
   }
 });
 
-consoleClient.onMessage((playerId, message) => {
+consoleClient.onMainControllerMessage((message) => {
   if (!message || typeof message !== "object") return;
 
-  if (playerId === consoleClient.getMainControllerId()) {
-    if (message.type === "host_start_game") {
-      if (phase === "lobby") {
-        openIntro();
-      } else if (phase === "intro") {
-        startRound();
-      }
-      return;
-    }
-    if (message.type === "host_launch_now" && phase === "aiming") {
-      startLaunchCountdown();
-      return;
-    }
-    if (message.type === "host_play_again" && phase === "ended") {
-      startRound();
-      return;
-    }
-    if (message.type === "host_return_lobby" && phase !== "lobby") {
-      returnToLobby();
-      return;
-    }
+  if (message.type === "host_select_map" && phase === "lobby") {
+    selectLobbyMap(message.mapId);
+    return;
   }
+  if (message.type === "host_start_game") {
+    if (phase === "lobby") {
+      openIntro();
+    } else if (phase === "intro") {
+      startRound();
+    }
+    return;
+  }
+  if (message.type === "host_launch_now" && phase === "aiming") {
+    startLaunchCountdown();
+    return;
+  }
+  if (message.type === "host_play_again" && phase === "ended") {
+    startRound();
+    return;
+  }
+  if (message.type === "host_return_lobby" && phase !== "lobby") {
+    returnToLobby();
+    return;
+  }
+});
+
+consoleClient.onMessage((playerId, message) => {
+  if (!message || typeof message !== "object") return;
 
   if (
     (message.type === "aim_update" || message.type === "lock_in") &&

@@ -696,19 +696,20 @@ function returnToLobby() {
   updateLobbyUI();
 }
 
-consoleClient.onMessage((playerId, payload) => {
+consoleClient.onMainControllerMessage((payload) => {
   if (!payload || typeof payload !== "object") return;
 
-  if (playerId === consoleClient.getMainControllerId()) {
-    if (payload.type === "host_start_match" && (phase === "lobby" || phase === "match_end")) {
-      startMatch();
-      return;
-    }
-    if (payload.type === "host_return_lobby" && phase !== "lobby") {
-      returnToLobby();
-      return;
-    }
+  if (payload.type === "host_start_match" && (phase === "lobby" || phase === "match_end")) {
+    startMatch();
+    return;
   }
+  if (payload.type === "host_return_lobby" && phase !== "lobby") {
+    returnToLobby();
+  }
+});
+
+consoleClient.onMessage((playerId, payload) => {
+  if (!payload || typeof payload !== "object") return;
 
   if (phase !== "playing") return;
   const monkey = monkeys.find((m) => m.playerId === playerId);

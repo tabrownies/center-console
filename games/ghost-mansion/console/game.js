@@ -134,10 +134,17 @@ function drawMapThumbnail(previewCanvas, map) {
   }
 }
 
-function renderMapSelector() {
-  const playerCount = getReadyPlayerIds().length;
+/**
+ * @param {number} playerCount
+ * @returns {MapDefinition[]}
+ */
+function getCandidateMaps(playerCount) {
   const targetRange = playerCount >= 6 ? "6–9P" : "2–5P";
-  const candidateMaps = MAPS.filter((map) => map.playerRange === targetRange);
+  return MAPS.filter((map) => map.playerRange === targetRange);
+}
+
+function renderMapSelector() {
+  const candidateMaps = getCandidateMaps(getReadyPlayerIds().length);
 
   mapListElement.innerHTML = "";
   for (const map of candidateMaps) {
@@ -164,6 +171,7 @@ function renderMapSelector() {
       applyMapLayout();
       renderMapSelector();
       startButton.disabled = false;
+      updateLobbyUI();
     });
     mapListElement.appendChild(card);
   }
@@ -241,19 +249,34 @@ function updateLobbyUI() {
     !readyIds.includes(selectedGhostId);
 
   if (phase === "lobby") {
+    const candidateMaps = getCandidateMaps(readyIds.length);
+    if (
+      selectedMapId &&
+      !candidateMaps.some((map) => map.id === selectedMapId)
+    ) {
+      selectedMapId = null;
+    }
+
     statusText.textContent = `Lobby (${readyIds.length} ready)`;
     const lobbyPlayers = readyIds.map((playerId) => {
       const isGhost = playerId === selectedGhostId;
       return {
+        playerId,
         name: consoleClient.getPlayerName(playerId) ?? "",
         color: isGhost ? "#a855f7" : getPlayerColor(playerId),
         isGhost,
       };
     });
+    const lobbyMaps = candidateMaps.map((map) => ({
+      id: map.id,
+      name: map.name,
+    }));
     for (const playerId of readyIds) {
       consoleClient.send(playerId, {
         type: "lobby_state",
         players: lobbyPlayers,
+        selectedMapId: selectedMapId ?? "random",
+        maps: lobbyMaps,
       });
     }
   }
@@ -307,8 +330,7 @@ function startMatchFromMainController() {
     selectedGhostId = readyIds[Math.floor(Math.random() * readyIds.length)];
   }
 
-  const targetRange = readyIds.length >= 6 ? "6–9P" : "2–5P";
-  const candidateMaps = MAPS.filter((map) => map.playerRange === targetRange);
+  const candidateMaps = getCandidateMaps(readyIds.length);
   if (!candidateMaps.some((map) => map.id === selectedMapId)) {
     const randomMap =
       candidateMaps[Math.floor(Math.random() * candidateMaps.length)] ?? MAPS[0];
@@ -330,10 +352,39 @@ consoleClient.onMessage((playerId, message) => {
       }
       updateLobbyUI();
     }
+  }
+});
+
+consoleClient.onMainControllerMessage((message) => {
+  if (!message) return;
+
+  if (message.type === "main_select_ghost") {
+    if (phase !== "lobby") return;
+    const readyIds = getReadyPlayerIds();
+    if (readyIds.includes(message.playerId)) {
+      selectedGhostId = message.playerId;
+      updateLobbyUI();
+    }
     return;
   }
 
-  if (playerId !== consoleClient.getMainControllerId()) return;
+  if (message.type === "main_select_map") {
+    if (phase !== "lobby") return;
+    const candidateMaps = getCandidateMaps(getReadyPlayerIds().length);
+    if (message.mapId === "random") {
+      selectedMapId = null;
+    } else if (candidateMaps.some((map) => map.id === message.mapId)) {
+      selectedMapId = message.mapId;
+      applyMapLayout();
+    } else {
+      return;
+    }
+    if (!mapOverlay.classList.contains("hidden")) {
+      renderMapSelector();
+    }
+    updateLobbyUI();
+    return;
+  }
 
   if (message.type === "main_random_ghost") {
     if (phase !== "lobby") return;
@@ -382,10 +433,17 @@ randomGhostButton.addEventListener("click", () => {
 });
 
 chooseMapButton.addEventListener("click", () => {
-  selectedMapId = null;
+  const candidateMaps = getCandidateMaps(getReadyPlayerIds().length);
+  if (
+    selectedMapId &&
+    !candidateMaps.some((map) => map.id === selectedMapId)
+  ) {
+    selectedMapId = null;
+  }
   lobbyOverlay.classList.add("hidden");
   mapOverlay.classList.remove("hidden");
   renderMapSelector();
+  updateLobbyUI();
 });
 
 backToLobbyButton.addEventListener("click", () => {

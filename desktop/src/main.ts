@@ -348,6 +348,7 @@ async function bootstrapApplication(): Promise<void> {
       gameTagline: activeGame.metadata.launcher?.tagline ?? "",
       qrCodeDataUrl,
       sandboxedConsoleHtml,
+      mainControllerPlayerId: hub.getMainControllerPlayerId(),
     };
   };
 
@@ -410,17 +411,21 @@ async function bootstrapApplication(): Promise<void> {
       games: catalog.getLauncherGameSummaries(),
       settings: desktopSettings,
       players: hub.getConnectedRoster(),
+      mainControllerPlayerId: hub.getMainControllerPlayerId(),
     };
   });
 
   ipcMain.handle(
     "desktop:select-game",
     (_event, selectedGameId: string | null) => {
+      const previousGameId = catalog.activeGameId;
       if (!catalog.selectGame(selectedGameId)) {
         return { ok: false, error: "Unknown game" };
       }
 
-      hub.reloadAllPlayers(catalog.activeGameId);
+      if (catalog.activeGameId !== previousGameId) {
+        hub.reloadAllPlayers(catalog.activeGameId);
+      }
 
       syncActiveGameWatcher();
 

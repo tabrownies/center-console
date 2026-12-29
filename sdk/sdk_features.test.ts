@@ -57,6 +57,64 @@ test("SessionHub assigns Main Controller to first player, fails over on leave, a
   assert.deepEqual(launcherReturns, ["p_one", "p_two"]);
 });
 
+test("SessionHub enforces Main Controller authorization on main_controller_message", () => {
+  const hub = new SessionHub({
+    disconnectGraceMilliseconds: 0,
+    isLauncherLobbyActive: () => false,
+    getCurrentGameContext: () => "sumo-penguins",
+  });
+
+  const consoleMock = createMockConnection();
+  const playerOne = createMockConnection();
+  const playerTwo = createMockConnection();
+
+  hub.connectConsole(consoleMock.connection);
+  hub.connectPlayer("p_one", playerOne.connection);
+  hub.connectPlayer("p_two", playerTwo.connection);
+
+  // Non-main controller message is dropped
+  hub.handlePlayerMessage("p_two", {
+    kind: "main_controller_message",
+    payload: { type: "host_start_game" },
+  });
+  const forwardedBefore = consoleMock.sent.filter(
+    (entry) => (entry as { kind?: string }).kind === "main_controller_message"
+  );
+  assert.deepEqual(forwardedBefore, []);
+
+  // Main controller message is forwarded with playerId
+  hub.handlePlayerMessage("p_one", {
+    kind: "main_controller_message",
+    payload: { type: "host_start_game" },
+  });
+  const forwardedAfter = consoleMock.sent.filter(
+    (entry) => (entry as { kind?: string }).kind === "main_controller_message"
+  );
+  assert.deepEqual(forwardedAfter, [
+    {
+      kind: "main_controller_message",
+      playerId: "p_one",
+      payload: { type: "host_start_game" },
+    },
+  ]);
+
+  // After failover, player two is authorized
+  hub.disconnectPlayer("p_one", playerOne.connection);
+  hub.handlePlayerMessage("p_two", {
+    kind: "main_controller_message",
+    payload: { type: "host_select_map", mapId: "iceberg" },
+  });
+  const forwardedAfterFailover = consoleMock.sent.filter(
+    (entry) => (entry as { kind?: string }).kind === "main_controller_message"
+  );
+  assert.equal(forwardedAfterFailover.length, 2);
+  assert.deepEqual(forwardedAfterFailover[1], {
+    kind: "main_controller_message",
+    playerId: "p_two",
+    payload: { type: "host_select_map", mapId: "iceberg" },
+  });
+});
+
 test("createConsoleGameStorage isolates keys per game in fallback mode", async () => {
   let activeGameId = "cut-the-wire";
   const storage = createConsoleGameStorage({

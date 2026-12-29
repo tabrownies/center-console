@@ -33,6 +33,7 @@ const PLAYER_COLORS = [
 ];
 
 const MINIMUM_PLAYERS = 2;
+const ALLOWED_WIN_SCORES = [15, 20, 25];
 const CONTROLLER_SYNC_INTERVAL_MILLISECONDS = 220;
 const MAXIMUM_DELTA_SECONDS = 0.1;
 
@@ -873,32 +874,57 @@ consoleClient.onPlayerLeave((playerId) => {
   syncAllControllers();
 });
 
-consoleClient.onMessage((playerId, message) => {
-  if (message.type === "host_action") {
-    if (playerId !== consoleClient.getMainControllerId()) {
-      return;
-    }
-    consoleClient.audio.unlock();
-    if (message.action === "start_round") {
-      if (!engine || engine.phase === EnginePhaseValue.ROUND_OVER) {
-        startNewRound();
-      }
-      return;
-    }
-    if (message.action === "new_category") {
-      if (engine) {
-        startNewRound();
-      }
-      return;
-    }
-    if (message.action === "return_to_lobby") {
-      if (engine) {
-        returnToLobby();
-      }
+/**
+ * @param {number} goalValue
+ */
+function setSelectedWinScore(goalValue) {
+  if (!ALLOWED_WIN_SCORES.includes(goalValue)) {
+    return;
+  }
+  selectedWinScore = goalValue;
+  for (const candidate of goalButtons) {
+    candidate.classList.toggle(
+      "selected",
+      Number(candidate.getAttribute("data-goal")) === goalValue
+    );
+  }
+  syncAllControllers();
+}
+
+consoleClient.onMainControllerMessage((message) => {
+  if (message.type !== "host_action") {
+    return;
+  }
+  consoleClient.audio.unlock();
+  if (message.action === "set_goal") {
+    if (!engine) {
+      setSelectedWinScore(Number(message.goal));
     }
     return;
   }
+  if (message.action === "start_round") {
+    if (!engine || engine.phase === EnginePhaseValue.ROUND_OVER) {
+      startNewRound();
+    }
+    return;
+  }
+  if (
+    message.action === "new_category" ||
+    message.action === "skip_category"
+  ) {
+    if (engine) {
+      startNewRound();
+    }
+    return;
+  }
+  if (message.action === "return_to_lobby") {
+    if (engine) {
+      returnToLobby();
+    }
+  }
+});
 
+consoleClient.onMessage((playerId, message) => {
   if (!engine) {
     return;
   }
@@ -950,14 +976,7 @@ consoleClient.onMessage((playerId, message) => {
 for (const button of goalButtons) {
   button.addEventListener("click", () => {
     const goalValue = Number(button.getAttribute("data-goal"));
-    if (!Number.isFinite(goalValue) || goalValue <= 0) {
-      return;
-    }
-    selectedWinScore = goalValue;
-    for (const candidate of goalButtons) {
-      candidate.classList.toggle("selected", candidate === button);
-    }
-    syncAllControllers();
+    setSelectedWinScore(goalValue);
   });
 }
 

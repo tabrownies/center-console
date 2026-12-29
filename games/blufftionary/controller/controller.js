@@ -40,6 +40,21 @@ const votingView = requireElement("voting-view");
 const lobbyHeadline = requireElement("lobby-headline");
 const lobbySubtitle = requireElement("lobby-subtitle");
 const renameButton = /** @type {HTMLButtonElement} */ (requireElement("rename-button"));
+const lobbyHostActions = requireElement("lobby-host-actions");
+const lobbyModeSelector = requireElement("lobby-mode-selector");
+const lobbyTargetGroup = requireElement("lobby-target-group");
+const lobbyTargetSelector = requireElement("lobby-target-selector");
+const lobbyRoundsGroup = requireElement("lobby-rounds-group");
+const lobbyRoundsSelector = requireElement("lobby-rounds-selector");
+const lobbyResetWordsButton = /** @type {HTMLButtonElement} */ (
+  requireElement("lobby-reset-words-button")
+);
+const lobbyStartButton = /** @type {HTMLButtonElement} */ (
+  requireElement("lobby-start-button")
+);
+const lobbyLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("lobby-launcher-button")
+);
 
 // Writing DOM
 const writingWord = requireElement("writing-word");
@@ -55,6 +70,19 @@ const writingWaitingText = requireElement("writing-waiting-text");
 const watchBadge = requireElement("watch-badge");
 const watchHeadline = requireElement("watch-headline");
 const watchSubtitle = requireElement("watch-subtitle");
+const watchHostActions = requireElement("watch-host-actions");
+const watchPauseButton = /** @type {HTMLButtonElement} */ (
+  requireElement("watch-pause-button")
+);
+const watchPrimaryButton = /** @type {HTMLButtonElement} */ (
+  requireElement("watch-primary-button")
+);
+const watchLobbyButton = /** @type {HTMLButtonElement} */ (
+  requireElement("watch-lobby-button")
+);
+const watchLauncherButton = /** @type {HTMLButtonElement} */ (
+  requireElement("watch-launcher-button")
+);
 
 // Voting DOM
 const votingWord = requireElement("voting-word");
@@ -146,21 +174,14 @@ function renderState(state) {
     lobbyHeadline.textContent = `Room Full (${state.playerCount} / ${state.maximumPlayers})`;
     lobbySubtitle.textContent = `Blufftionary supports up to ${state.maximumPlayers} players. You'll join automatically if a spot opens!`;
     renameButton.style.display = "none";
+    updateHostControls();
     return;
   }
 
   if (state.phase === "lobby") {
     showView("lobby");
     renameButton.style.display = "inline-block";
-    lobbyHeadline.textContent = "You're In!";
-    const modeLabel =
-      state.mode === "target_score"
-        ? `First to ${state.targetScore} points`
-        : `Most points after ${state.totalRounds} rounds`;
-    lobbySubtitle.textContent =
-      state.playerCount < 2
-        ? "Waiting for at least 1 more player to join..."
-        : `${state.playerCount} / ${state.maximumPlayers} ready · ${modeLabel}`;
+    updateHostControls();
     return;
   }
 
@@ -183,6 +204,7 @@ function renderState(state) {
       definitionForm.style.display = "flex";
       writingSubmittedCard.style.display = "none";
     }
+    updateHostControls();
     return;
   }
 
@@ -192,6 +214,7 @@ function renderState(state) {
     watchHeadline.textContent = `Definition ${state.readingIndex + 1} of ${state.readingTotalCount}`;
     watchSubtitle.textContent =
       "Look at the TV and listen closely — voting opens once every definition has been read!";
+    updateHostControls();
     return;
   }
 
@@ -216,6 +239,7 @@ function renderState(state) {
         renderVotingChoices();
       }
     }
+    updateHostControls();
     return;
   }
 
@@ -227,6 +251,7 @@ function renderState(state) {
       state.roundDelta > 0
         ? `You've earned +${state.roundDelta} point${state.roundDelta === 1 ? "" : "s"} so far this round!`
         : "Find out who fell for whose bluff and which definition was real!";
+    updateHostControls();
     return;
   }
 
@@ -237,7 +262,7 @@ function renderState(state) {
       state.roundDelta > 0
         ? `+${state.roundDelta} Point${state.roundDelta === 1 ? "" : "s"}!`
         : "Next Word Coming Up";
-    watchSubtitle.textContent = `You have ${state.score} pts (Rank #${state.rank}). Waiting for the host to start the next word.`;
+    updateHostControls();
     return;
   }
 
@@ -252,6 +277,7 @@ function renderState(state) {
       watchHeadline.textContent = `${state.winnerNames.join(" & ")} Won!`;
     }
     watchSubtitle.textContent = `Final score: ${state.score} pt${state.score === 1 ? "" : "s"} (Rank #${state.rank}).`;
+    updateHostControls();
   }
 }
 
@@ -418,15 +444,35 @@ function renderMainMenuActions() {
     mainMenuActionsContainer.append(
       createMainMenuButton(
         "Start Game",
-        () => controllerClient.send({ type: "host_action", action: "start_game" }),
+        () =>
+          controllerClient.sendMainControllerMessage({
+            type: "host_action",
+            action: "start_game",
+          }),
         { background: "#ffd43b", disabled: playerCount < 2 }
       )
     );
   } else if (phase === "reading") {
+    const isReadingPaused = Boolean(latestState?.readingPaused);
+    const hasMoreDefinitions =
+      (latestState?.readingIndex ?? 0) + 1 < (latestState?.readingTotalCount ?? 0);
     mainMenuActionsContainer.append(
       createMainMenuButton(
-        "Next Definition",
-        () => controllerClient.send({ type: "host_action", action: "advance_reading" }),
+        isReadingPaused ? "Resume Reading" : "Pause Reading",
+        () =>
+          controllerClient.sendMainControllerMessage({
+            type: "host_action",
+            action: "toggle_reading_pause",
+          }),
+        { background: "#38bdf8" }
+      ),
+      createMainMenuButton(
+        hasMoreDefinitions ? "Next Definition" : "Start Voting",
+        () =>
+          controllerClient.sendMainControllerMessage({
+            type: "host_action",
+            action: "advance_reading",
+          }),
         { background: "#ffd43b" }
       )
     );
@@ -434,7 +480,11 @@ function renderMainMenuActions() {
     mainMenuActionsContainer.append(
       createMainMenuButton(
         "Next Reveal",
-        () => controllerClient.send({ type: "host_action", action: "advance_reveal" }),
+        () =>
+          controllerClient.sendMainControllerMessage({
+            type: "host_action",
+            action: "advance_reveal",
+          }),
         { background: "#ffd43b" }
       )
     );
@@ -442,7 +492,11 @@ function renderMainMenuActions() {
     mainMenuActionsContainer.append(
       createMainMenuButton(
         "Next Word",
-        () => controllerClient.send({ type: "host_action", action: "next_round" }),
+        () =>
+          controllerClient.sendMainControllerMessage({
+            type: "host_action",
+            action: "next_round",
+          }),
         { background: "#ffd43b" }
       )
     );
@@ -450,7 +504,11 @@ function renderMainMenuActions() {
     mainMenuActionsContainer.append(
       createMainMenuButton(
         "Play Again",
-        () => controllerClient.send({ type: "host_action", action: "start_game" }),
+        () =>
+          controllerClient.sendMainControllerMessage({
+            type: "host_action",
+            action: "start_game",
+          }),
         { background: "#ffd43b" }
       )
     );
@@ -460,7 +518,11 @@ function renderMainMenuActions() {
     mainMenuActionsContainer.append(
       createMainMenuButton(
         "Return to Game Lobby",
-        () => controllerClient.send({ type: "host_action", action: "return_to_lobby" }),
+        () =>
+          controllerClient.sendMainControllerMessage({
+            type: "host_action",
+            action: "return_to_lobby",
+          }),
         { background: "#38bdf8" }
       )
     );
@@ -476,22 +538,260 @@ function renderMainMenuActions() {
   );
 }
 
+function updateHostControls() {
+  const isMainController = controllerClient.isMainController();
+  const phase = latestState?.phase ?? "lobby";
+  const playerCount = latestState?.playerCount ?? 0;
+  const isLobby = phase === "lobby";
+  const isGameOver = phase === "game_over";
+
+  lobbyHostActions.classList.toggle("hidden", !(isMainController && isLobby));
+  lobbyStartButton.disabled = playerCount < 2;
+
+  if (isLobby) {
+    const activeMode = latestState?.mode ?? "target_score";
+    const activeTargetScore = latestState?.targetScore ?? 15;
+    const activeTotalRounds = latestState?.totalRounds ?? 5;
+    const playedWordsCount = latestState?.playedWordsCount ?? 0;
+    const totalWordsCount = latestState?.totalWordsCount ?? 0;
+
+    for (const button of Array.from(
+      lobbyModeSelector.querySelectorAll(".host-pill-button")
+    )) {
+      button.classList.toggle(
+        "selected",
+        button.getAttribute("data-mode") === activeMode
+      );
+    }
+    lobbyTargetGroup.classList.toggle("hidden", activeMode !== "target_score");
+    lobbyRoundsGroup.classList.toggle("hidden", activeMode !== "fixed_rounds");
+
+    for (const button of Array.from(
+      lobbyTargetSelector.querySelectorAll(".host-pill-button")
+    )) {
+      button.classList.toggle(
+        "selected",
+        Number(button.getAttribute("data-target")) === activeTargetScore
+      );
+    }
+    for (const button of Array.from(
+      lobbyRoundsSelector.querySelectorAll(".host-pill-button")
+    )) {
+      button.classList.toggle(
+        "selected",
+        Number(button.getAttribute("data-rounds")) === activeTotalRounds
+      );
+    }
+
+    lobbyResetWordsButton.classList.toggle("hidden", playedWordsCount === 0);
+    if (playedWordsCount > 0) {
+      lobbyResetWordsButton.textContent =
+        totalWordsCount > 0
+          ? `Reset Used Words (${playedWordsCount} / ${totalWordsCount})`
+          : `Reset Used Words (${playedWordsCount})`;
+    }
+
+    if (latestState) {
+      const modeLabel =
+        latestState.mode === "target_score"
+          ? `First to ${latestState.targetScore} points`
+          : `Most points after ${latestState.totalRounds} rounds`;
+      lobbyHeadline.textContent = isMainController
+        ? playerCount >= 2
+          ? "Ready to Bluff!"
+          : "Waiting for Players..."
+        : "You're In!";
+      lobbySubtitle.textContent =
+        playerCount < 2
+          ? `${playerCount} / 2 players needed to start`
+          : `${playerCount} / ${latestState.maximumPlayers} ready · ${modeLabel}`;
+    } else {
+      lobbyHeadline.textContent = isMainController
+        ? "Waiting for Players..."
+        : "You're In!";
+      lobbySubtitle.textContent = isMainController
+        ? "0 / 2 players needed to start"
+        : "Waiting for the host to start the game on the TV.";
+    }
+  }
+
+  if (phase === "round_summary" && latestState) {
+    watchSubtitle.textContent = isMainController
+      ? `You have ${latestState.score} pts (Rank #${latestState.rank}). Tap below when ready for the next word!`
+      : `You have ${latestState.score} pts (Rank #${latestState.rank}). Waiting for the host to start the next word.`;
+  }
+
+  const isWatchHostPhase =
+    phase === "reading" ||
+    phase === "revealing" ||
+    phase === "round_summary" ||
+    isGameOver;
+  watchHostActions.classList.toggle(
+    "hidden",
+    !(isMainController && isWatchHostPhase)
+  );
+  watchPauseButton.classList.toggle("hidden", phase !== "reading");
+  if (phase === "reading") {
+    watchPauseButton.textContent = latestState?.readingPaused
+      ? "Resume Reading"
+      : "Pause Reading";
+    const hasMoreDefinitions =
+      (latestState?.readingIndex ?? 0) + 1 < (latestState?.readingTotalCount ?? 0);
+    watchPrimaryButton.textContent = hasMoreDefinitions
+      ? "Next Definition"
+      : "Start Voting";
+  } else if (phase === "revealing") {
+    watchPrimaryButton.textContent = "Next Reveal";
+  } else if (phase === "round_summary") {
+    watchPrimaryButton.textContent = "Next Word";
+  } else if (isGameOver) {
+    watchPrimaryButton.textContent = "Play Again";
+  }
+  watchLobbyButton.classList.toggle("hidden", !isGameOver);
+  watchLauncherButton.classList.toggle("hidden", !isGameOver);
+  mainMenuButton.setVisible(!isLobby && !isGameOver);
+}
+
+lobbyModeSelector.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const button = target?.closest(".host-pill-button");
+  if (!button) {
+    return;
+  }
+  const mode = button.getAttribute("data-mode");
+  if (mode !== "target_score" && mode !== "fixed_rounds") {
+    return;
+  }
+  controllerClient.vibrate(15);
+  controllerClient.sendMainControllerMessage({
+    type: "host_action",
+    action: "set_mode",
+    mode,
+  });
+});
+
+lobbyTargetSelector.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const button = target?.closest(".host-pill-button");
+  if (!button) {
+    return;
+  }
+  const targetScore = Number(button.getAttribute("data-target"));
+  if (!Number.isFinite(targetScore) || targetScore <= 0) {
+    return;
+  }
+  controllerClient.vibrate(15);
+  controllerClient.sendMainControllerMessage({
+    type: "host_action",
+    action: "set_target_score",
+    targetScore,
+  });
+});
+
+lobbyRoundsSelector.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const button = target?.closest(".host-pill-button");
+  if (!button) {
+    return;
+  }
+  const totalRounds = Number(button.getAttribute("data-rounds"));
+  if (!Number.isFinite(totalRounds) || totalRounds <= 0) {
+    return;
+  }
+  controllerClient.vibrate(15);
+  controllerClient.sendMainControllerMessage({
+    type: "host_action",
+    action: "set_total_rounds",
+    totalRounds,
+  });
+});
+
+lobbyResetWordsButton.addEventListener("click", () => {
+  controllerClient.vibrate(15);
+  controllerClient.sendMainControllerMessage({
+    type: "host_action",
+    action: "reset_words",
+  });
+});
+
+lobbyStartButton.addEventListener("click", () => {
+  controllerClient.vibrate(15);
+  controllerClient.sendMainControllerMessage({
+    type: "host_action",
+    action: "start_game",
+  });
+});
+
+lobbyLauncherButton.addEventListener("click", () => {
+  controllerClient.vibrate(15);
+  controllerClient.returnToLauncher();
+});
+
+watchPauseButton.addEventListener("click", () => {
+  controllerClient.vibrate(15);
+  controllerClient.sendMainControllerMessage({
+    type: "host_action",
+    action: "toggle_reading_pause",
+  });
+});
+
+watchPrimaryButton.addEventListener("click", () => {
+  const phase = latestState?.phase;
+  controllerClient.vibrate(15);
+  if (phase === "reading") {
+    controllerClient.sendMainControllerMessage({
+      type: "host_action",
+      action: "advance_reading",
+    });
+  } else if (phase === "revealing") {
+    controllerClient.sendMainControllerMessage({
+      type: "host_action",
+      action: "advance_reveal",
+    });
+  } else if (phase === "round_summary") {
+    controllerClient.sendMainControllerMessage({
+      type: "host_action",
+      action: "next_round",
+    });
+  } else if (phase === "game_over") {
+    controllerClient.sendMainControllerMessage({
+      type: "host_action",
+      action: "start_game",
+    });
+  }
+});
+
+watchLobbyButton.addEventListener("click", () => {
+  controllerClient.vibrate(15);
+  controllerClient.sendMainControllerMessage({
+    type: "host_action",
+    action: "return_to_lobby",
+  });
+});
+
+watchLauncherButton.addEventListener("click", () => {
+  controllerClient.vibrate(15);
+  controllerClient.returnToLauncher();
+});
+
 mainMenuOverlay.addEventListener("click", (event) => {
   if (event.target === mainMenuOverlay) {
     closeMainMenu();
   }
 });
 
-controllerClient.onMainControllerChange((isMainController) => {
-  if (!isMainController) {
-    closeMainMenu();
-  }
-});
-
-mountMainControllerMenuButton({
+const mainMenuButton = mountMainControllerMenuButton({
   controller: controllerClient,
   onOpenMenu: () => {
     renderMainMenuActions();
     mainMenuOverlay.style.display = "flex";
   },
+});
+mainMenuButton.setVisible(false);
+
+controllerClient.onMainControllerChange((isMainController) => {
+  if (!isMainController) {
+    closeMainMenu();
+  }
+  updateHostControls();
 });

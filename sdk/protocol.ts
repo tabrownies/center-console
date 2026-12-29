@@ -81,6 +81,7 @@ export type HostToConsoleMessage =
   | { kind: "player_leave"; playerId: string }
   | { kind: "main_controller"; playerId: string | null }
   | { kind: "return_to_launcher"; requestedByPlayerId: string }
+  | { kind: "main_controller_message"; playerId: string; payload: unknown }
   | { kind: "game_message"; playerId: string; payload: unknown }
   | { kind: "latency_results"; results: PlayerLatencyMeasurement[] };
 
@@ -99,6 +100,7 @@ export type PlayerToHostMessage =
   | { kind: "ping" }
   | { kind: "latency_pong"; pingId: string; sentAtMilliseconds: number }
   | { kind: "return_to_launcher" }
+  | { kind: "main_controller_message"; payload: unknown }
   | { kind: "launcher_select_game"; gameId: string };
 
 export type HostToPlayerMessage =

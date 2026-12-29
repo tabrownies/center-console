@@ -33,6 +33,48 @@
           <button id="rename-button" class="secondary-button" type="button">
             Change Name
           </button>
+          <div id="lobby-host-actions" class="host-actions-group hidden">
+            <div class="host-options-panel">
+              <div class="host-option-group">
+                <span class="host-option-label">Mode</span>
+                <div id="lobby-mode-selector" class="host-pill-row">
+                  <button class="host-pill-button selected" data-mode="target_score" type="button">
+                    First to Points
+                  </button>
+                  <button class="host-pill-button" data-mode="fixed_rounds" type="button">
+                    Most After Rounds
+                  </button>
+                </div>
+              </div>
+              <div id="lobby-target-group" class="host-option-group">
+                <span class="host-option-label">Goal</span>
+                <div id="lobby-target-selector" class="host-pill-row">
+                  <button class="host-pill-button" data-target="10" type="button">10</button>
+                  <button class="host-pill-button selected" data-target="15" type="button">15</button>
+                  <button class="host-pill-button" data-target="20" type="button">20</button>
+                  <button class="host-pill-button" data-target="40" type="button">40</button>
+                  <button class="host-pill-button" data-target="50" type="button">50</button>
+                </div>
+              </div>
+              <div id="lobby-rounds-group" class="host-option-group hidden">
+                <span class="host-option-label">Rounds</span>
+                <div id="lobby-rounds-selector" class="host-pill-row">
+                  <button class="host-pill-button" data-rounds="3" type="button">3 Rounds</button>
+                  <button class="host-pill-button" data-rounds="4" type="button">4 Rounds</button>
+                  <button class="host-pill-button selected" data-rounds="5" type="button">5 Rounds</button>
+                </div>
+              </div>
+              <button id="lobby-reset-words-button" class="host-reset-words-button hidden" type="button">
+                Reset Used Words
+              </button>
+            </div>
+            <button id="lobby-start-button" class="host-menu-button primary" type="button">
+              Start Game
+            </button>
+            <button id="lobby-launcher-button" class="host-menu-button danger" type="button">
+              Back to Game Launcher
+            </button>
+          </div>
         </div>
       </section>
 
@@ -75,6 +117,20 @@
           <span id="watch-badge" class="title-badge">Eyes on the TV</span>
           <h1 id="watch-headline">—</h1>
           <p id="watch-subtitle">—</p>
+          <div id="watch-host-actions" class="host-actions-group hidden">
+            <button id="watch-pause-button" class="host-menu-button secondary hidden" type="button">
+              Pause Reading
+            </button>
+            <button id="watch-primary-button" class="host-menu-button primary" type="button">
+              Continue
+            </button>
+            <button id="watch-lobby-button" class="host-menu-button secondary hidden" type="button">
+              Return to Game Lobby
+            </button>
+            <button id="watch-launcher-button" class="host-menu-button danger hidden" type="button">
+              Back to Game Launcher
+            </button>
+          </div>
         </div>
       </section>
 

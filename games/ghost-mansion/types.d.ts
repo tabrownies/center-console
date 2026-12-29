@@ -109,13 +109,21 @@ export interface DrawArenaOptions {
 }
 
 export interface LobbyPlayer {
+  playerId: string;
   name: string;
   color: string;
   isGhost: boolean;
 }
 
+export interface LobbyMapOption {
+  id: string;
+  name: string;
+}
+
 export type ControllerToConsoleMessage =
   | { type: "leave_lobby" }
+  | { type: "main_select_ghost"; playerId: string }
+  | { type: "main_select_map"; mapId: string }
   | { type: "main_start_game" }
   | { type: "main_random_ghost" }
   | { type: "main_return_to_lobby" };
@@ -123,6 +131,8 @@ export type ControllerToConsoleMessage =
 export interface LobbyStateMessage {
   type: "lobby_state";
   players: LobbyPlayer[];
+  selectedMapId: string;
+  maps: LobbyMapOption[];
 }
 
 export interface ResumeGameMessage {

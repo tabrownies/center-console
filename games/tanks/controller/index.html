@@ -91,6 +91,169 @@
         font-weight: 700;
         font-size: 0.9rem;
       }
+      #screen-wait {
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-y;
+        justify-content: flex-start;
+      }
+      .wait-content {
+        width: 100%;
+        max-width: 360px;
+        margin: auto 0;
+        padding: 8px 0 max(16px, env(safe-area-inset-bottom));
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+      }
+      #wait-host-actions {
+        width: min(340px, 100%);
+        margin-top: 4px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      #wait-host-actions.hidden {
+        display: none;
+      }
+      #host-lobby-settings {
+        width: 100%;
+        background: #3d2817;
+        border: 2px solid #854d0e;
+        border-radius: 14px;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      #host-lobby-settings.hidden {
+        display: none;
+      }
+      .host-settings-group {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .host-settings-group.hidden {
+        display: none;
+      }
+      .host-section-label {
+        font-size: 0.72rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #d6c2a5;
+        text-align: left;
+      }
+      .host-segmented-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+      .host-pill-button {
+        padding: 8px 10px;
+        border-radius: 10px;
+        border: 2px solid #854d0e;
+        background: #2b1d12;
+        color: #e7d5bc;
+        font-size: 0.84rem;
+        font-weight: 800;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      .host-pill-button.active {
+        background: #f59e0b;
+        color: #1c1917;
+        border-color: #fde047;
+      }
+      .host-pill-button.toggle-on {
+        background: #16a34a;
+        color: #ffffff;
+        border-color: #86efac;
+      }
+      .host-map-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        justify-content: center;
+      }
+      .host-map-pill {
+        padding: 6px 10px;
+        border-radius: 999px;
+        border: 1.5px solid #854d0e;
+        background: #2b1d12;
+        color: #e7d5bc;
+        font-size: 0.78rem;
+        font-weight: 800;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      .host-map-pill.active {
+        background: #f59e0b;
+        color: #1c1917;
+        border-color: #fde047;
+      }
+      .host-map-pill.random-active {
+        background: #16a34a;
+        color: #ffffff;
+        border-color: #86efac;
+      }
+      .host-mission-stepper {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+      }
+      .host-step-button {
+        padding: 7px 9px;
+        min-width: 38px;
+        border-radius: 8px;
+        border: 2px solid #854d0e;
+        background: #2b1d12;
+        color: #fef3c7;
+        font-size: 0.82rem;
+        font-weight: 900;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      .host-step-button:disabled {
+        opacity: 0.4;
+      }
+      #host-mission-label {
+        flex: 1;
+        font-size: 0.9rem;
+        font-weight: 900;
+        color: #fde047;
+        text-align: center;
+      }
+      .host-menu-button {
+        width: 100%;
+        padding: 12px 16px;
+        border-radius: 10px;
+        border: 2.5px solid #18181b;
+        box-shadow: 3px 3px 0 #18181b;
+        background: #f59e0b;
+        color: #1c1917;
+        font-size: 0.98rem;
+        font-weight: 900;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      .host-menu-button.secondary {
+        background: #d97706;
+        color: #1c1917;
+      }
+      .host-menu-button.danger {
+        background: #ef4444;
+        color: #ffffff;
+      }
+      .host-menu-button:disabled {
+        opacity: 0.45;
+      }
+      .host-menu-button.hidden {
+        display: none;
+      }
 
       /* GAMEPAD SCREEN (adapts cleanly to Landscape & Portrait!) */
       #screen-pad {
@@ -103,19 +266,35 @@
       }
       #pad-top {
         width: 100%;
+        padding-right: var(--cc-main-menu-clearance, 0px);
         display: flex;
         justify-content: space-between;
         align-items: center;
         gap: 10px;
         font-weight: 900;
       }
+      html.cc-main-menu-visible #screen-pad {
+        padding-top: max(12px, env(safe-area-inset-top));
+      }
+      html.cc-main-menu-visible #pad-top {
+        min-height: 36px;
+        padding-right: calc(
+          max(0px, env(safe-area-inset-right, 0px) - 4px) +
+            var(--cc-main-menu-clearance, 0px)
+        );
+      }
       #tank-name {
         font-size: 1rem;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       #ammo-bar {
         display: flex;
         align-items: center;
         gap: 12px;
+        flex-shrink: 0;
       }
       .pips {
         display: flex;
@@ -372,9 +551,126 @@
   </head>
   <body>
     <section id="screen-wait" class="screen active">
-      <h2 id="wait-title">Waiting for host...</h2>
-      <p id="wait-subtitle" style="color: #d6c2a5"></p>
-      <div id="lobby-players" class="pill-row"></div>
+      <div class="wait-content">
+        <h2 id="wait-title">Waiting for host...</h2>
+        <p id="wait-subtitle" style="color: #d6c2a5"></p>
+        <div id="lobby-players" class="pill-row"></div>
+        <div id="wait-host-actions" class="hidden">
+          <div id="host-lobby-settings" class="hidden">
+            <div class="host-segmented-row">
+              <button
+                id="host-mode-pvp-button"
+                type="button"
+                class="host-pill-button active"
+              >
+                ⚔️ PvP
+              </button>
+              <button
+                id="host-mode-campaign-button"
+                type="button"
+                class="host-pill-button"
+              >
+                🎖️ Campaign
+              </button>
+            </div>
+
+            <div id="host-pvp-settings" class="host-settings-group">
+              <div class="host-segmented-row">
+                <button
+                  id="host-pool-small-button"
+                  type="button"
+                  class="host-pill-button active"
+                >
+                  Small (2–4P)
+                </button>
+                <button
+                  id="host-pool-large-button"
+                  type="button"
+                  class="host-pill-button"
+                >
+                  Large (5–8P)
+                </button>
+              </div>
+              <button
+                id="host-pvp-powerups-button"
+                type="button"
+                class="host-pill-button toggle-on"
+              >
+                🪂 Power-Ups: ON
+              </button>
+              <div class="host-section-label">Arena Map</div>
+              <div id="host-map-pills" class="host-map-pills"></div>
+            </div>
+
+            <div id="host-campaign-settings" class="host-settings-group hidden">
+              <div class="host-section-label">Start Mission</div>
+              <div class="host-mission-stepper">
+                <button
+                  id="host-mission-decrease-ten-button"
+                  type="button"
+                  class="host-step-button"
+                >
+                  -10
+                </button>
+                <button
+                  id="host-mission-decrease-one-button"
+                  type="button"
+                  class="host-step-button"
+                >
+                  ◀
+                </button>
+                <span id="host-mission-label">Mission 1 / 100</span>
+                <button
+                  id="host-mission-increase-one-button"
+                  type="button"
+                  class="host-step-button"
+                >
+                  ▶
+                </button>
+                <button
+                  id="host-mission-increase-ten-button"
+                  type="button"
+                  class="host-step-button"
+                >
+                  +10
+                </button>
+              </div>
+              <button
+                id="host-campaign-powerups-button"
+                type="button"
+                class="host-pill-button"
+              >
+                🪂 Power-Ups: OFF
+              </button>
+            </div>
+          </div>
+
+          <button id="wait-start-button" type="button" class="host-menu-button">
+            ▶ Start Battle
+          </button>
+          <button
+            id="wait-retry-button"
+            type="button"
+            class="host-menu-button hidden"
+          >
+            ↻ Retry Mission
+          </button>
+          <button
+            id="wait-lobby-button"
+            type="button"
+            class="host-menu-button secondary hidden"
+          >
+            ↩ Return to Game Lobby
+          </button>
+          <button
+            id="wait-launcher-button"
+            type="button"
+            class="host-menu-button danger"
+          >
+            🏠 Back to Game Launcher
+          </button>
+        </div>
+      </div>
     </section>
 
     <section id="screen-pad" class="screen">

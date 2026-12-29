@@ -40,12 +40,31 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
+        gap: 8px;
+        padding-right: var(--cc-main-menu-clearance, 0px);
         font-weight: 800;
         font-size: 0.95rem;
+      }
+      html.cc-main-menu-visible #app {
+        padding-top: max(12px, env(safe-area-inset-top));
+      }
+      html.cc-main-menu-visible header {
+        min-height: 36px;
+        padding-right: calc(
+          max(0px, env(safe-area-inset-right, 0px) - 4px) +
+            var(--cc-main-menu-clearance, 0px)
+        );
       }
       .brand {
         color: #facc15;
         letter-spacing: 0.04em;
+        flex-shrink: 0;
+      }
+      #player-badge {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       #score-footer {
         display: none;
@@ -132,6 +151,23 @@
       button:disabled {
         opacity: 0.4;
       }
+      button.danger {
+        background: #ef4444;
+        color: #ffffff;
+      }
+      button.hidden {
+        display: none;
+      }
+      .host-actions {
+        width: min(280px, 100%);
+        margin-top: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .host-actions.hidden {
+        display: none;
+      }
       .wheel-box {
         width: 100%;
         max-width: 460px;
@@ -196,6 +232,12 @@
         <h2 id="wait-title">Waiting for host...</h2>
         <p id="wait-subtitle" class="muted"></p>
         <div id="lobby-players" class="pill-row"></div>
+        <div id="wait-host-actions" class="host-actions hidden">
+          <button id="wait-primary-button" type="button">Start Game</button>
+          <button id="wait-launcher-button" type="button" class="danger">
+            Back to Game Launcher
+          </button>
+        </div>
       </section>
 
       <!-- WRITE CLUE -->
@@ -243,6 +285,12 @@
         <h2 id="score-heading">Points Earned</h2>
         <div id="score-big" class="big-score">+4</div>
         <p id="score-detail" class="muted"></p>
+        <div id="score-host-actions" class="host-actions hidden">
+          <button id="score-play-again-button" type="button">Play Again</button>
+          <button id="score-launcher-button" type="button" class="danger">
+            Back to Game Launcher
+          </button>
+        </div>
       </section>
 
       <footer id="score-footer">
