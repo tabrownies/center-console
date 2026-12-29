@@ -23,9 +23,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  detect-changes:
+    name: Detect Changed Components
+    runs-on: ubuntu-latest
+    outputs:
+      installers: ${{ github.event_name == 'workflow_dispatch' && inputs.build_installers || steps.filter.outputs.installers == 'true' }}
+      web: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.web == 'true' }}
+      infra: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.infra == 'true' }}
+    steps:
+      - name: Checkout repository
+        if: github.event_name == 'push'
+        uses: actions/checkout@v4
+
+      - name: Detect changed paths
+        if: github.event_name == 'push'
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            installers:
+              - "desktop/**"
+              - "sdk/**"
+              - "games/**"
+            web:
+              - "web/**"
+            infra:
+              - "infra/**"
+
   build-mac:
     name: Build macOS Installer
-    if: github.event_name != 'workflow_dispatch' || inputs.build_installers == true
+    needs: detect-changes
+    if: needs.detect-changes.outputs.installers == 'true'
     runs-on: macos-latest
     steps:
       - name: Checkout repository
@@ -60,7 +88,8 @@ jobs:
 
   build-win:
     name: Build Windows Installer
-    if: github.event_name != 'workflow_dispatch' || inputs.build_installers == true
+    needs: detect-changes
+    if: needs.detect-changes.outputs.installers == 'true'
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -95,8 +124,18 @@ jobs:
 
   deploy-aws:
     name: Deploy Infrastructure, Website & Installers
-    needs: [build-mac, build-win]
-    if: always() && (needs.build-mac.result == 'success' || needs.build-mac.result == 'skipped') && (needs.build-win.result == 'success' || needs.build-win.result == 'skipped')
+    needs: [detect-changes, build-mac, build-win]
+    if: >-
+      always() &&
+      needs.detect-changes.result == 'success' &&
+      (needs.build-mac.result == 'success' || needs.build-mac.result == 'skipped') &&
+      (needs.build-win.result == 'success' || needs.build-win.result == 'skipped') &&
+      (
+        needs.detect-changes.outputs.infra == 'true' ||
+        needs.detect-changes.outputs.web == 'true' ||
+        needs.build-mac.result == 'success' ||
+        needs.build-win.result == 'success'
+      )
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -114,19 +153,23 @@ jobs:
         with:
           terraform_version: "1.9.8"
 
-      - name: Terraform Init & Apply
+      - name: Terraform Init
+        working-directory: infra
+        run: |
+          terraform init \
+            -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
+            -backend-config="key=centerconsole/beta/terraform.tfstate" \
+            -backend-config="region=${{ vars.TF_STATE_REGION || 'us-east-2' }}"
+
+      - name: Terraform Apply
+        if: needs.detect-changes.outputs.infra == 'true'
         working-directory: infra
         env:
           TF_VAR_domain_name: ${{ vars.DOMAIN_NAME || 'centerconsole.games' }}
           TF_VAR_aws_region: ${{ vars.AWS_REGION || 'us-west-2' }}
           TF_VAR_create_route53_zone: ${{ vars.CREATE_ROUTE53_ZONE || 'true' }}
           TF_VAR_bug_webhook_url: ${{ secrets.BUG_WEBHOOK_URL }}
-        run: |
-          terraform init \
-            -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
-            -backend-config="key=centerconsole/beta/terraform.tfstate" \
-            -backend-config="region=${{ vars.TF_STATE_REGION || 'us-east-2' }}"
-          terraform apply -auto-approve
+        run: terraform apply -auto-approve
 
       - name: Read Terraform outputs
         id: terraform_outputs
@@ -137,6 +180,7 @@ jobs:
           echo "site_url=$(terraform output -raw site_url)" >> "$GITHUB_OUTPUT"
 
       - name: Sync static website to S3
+        if: needs.detect-changes.outputs.web == 'true'
         run: |
           aws s3 sync web/ "s3://${{ steps.terraform_outputs.outputs.web_bucket }}/" \
             --delete \
@@ -171,10 +215,16 @@ jobs:
           fi
 
       - name: Invalidate CloudFront cache
+        if: needs.detect-changes.outputs.web == 'true' || needs.build-mac.result == 'success' || needs.build-win.result == 'success'
         run: |
+          if [ "${{ needs.detect-changes.outputs.web }}" = "true" ]; then
+            invalidation_path="/*"
+          else
+            invalidation_path="/downloads/*"
+          fi
           aws cloudfront create-invalidation \
             --distribution-id "${{ steps.terraform_outputs.outputs.distribution_id }}" \
-            --paths "/*"
+            --paths "$invalidation_path"
 
       - name: Print live URL
         run: echo "Deployed Center Console Beta to ${{ steps.terraform_outputs.outputs.site_url }}"
