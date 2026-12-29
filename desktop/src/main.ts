@@ -65,6 +65,44 @@ const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
 let mainWindow: BrowserWindow | null = null;
 let desktopSettings: DesktopSettings = { ...DEFAULT_DESKTOP_SETTINGS };
 let powerSaveBlockerId: number | null = null;
+let sessionHub: SessionHub | null = null;
+let rendererConsoleConnection: ClientConnection | null = null;
+
+async function createMainWindow(): Promise<void> {
+  const window = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    minWidth: 960,
+    minHeight: 640,
+    fullscreen: desktopSettings.startInFullscreen,
+    autoHideMenuBar: true,
+    icon: applicationIconPath,
+    title: "Center Console (Beta)",
+    webPreferences: {
+      preload: path.join(currentDirectory, "preload.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  mainWindow = window;
+
+  window.on("closed", () => {
+    if (mainWindow === window) {
+      mainWindow = null;
+    }
+    if (sessionHub && rendererConsoleConnection) {
+      sessionHub.disconnectConsole(rendererConsoleConnection);
+    }
+  });
+
+  await window.loadFile(rendererIndexFile);
+
+  if (!window.isDestroyed() && sessionHub && rendererConsoleConnection) {
+    sessionHub.connectConsole(rendererConsoleConnection);
+  }
+}
 
 function normalizeLanPort(value: unknown, fallbackPort: number): number {
   const numericPort = Number(value);
@@ -229,6 +267,7 @@ async function bootstrapApplication(): Promise<void> {
       }
     },
   });
+  sessionHub = hub;
 
   const httpServer = createHttpServer({
     catalog,
@@ -250,7 +289,7 @@ async function bootstrapApplication(): Promise<void> {
   });
 
   // In-process virtual console connection bridging the Electron renderer to SessionHub
-  const rendererConsoleConnection: ClientConnection = {
+  rendererConsoleConnection = {
     isOpen: () => Boolean(mainWindow && !mainWindow.isDestroyed()),
     sendRaw: (serialized) => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -535,25 +574,7 @@ async function bootstrapApplication(): Promise<void> {
     app.dock?.setIcon(applicationIconPath);
   }
 
-  mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 820,
-    minWidth: 960,
-    minHeight: 640,
-    fullscreen: desktopSettings.startInFullscreen,
-    autoHideMenuBar: true,
-    icon: applicationIconPath,
-    title: "Center Console (Beta)",
-    webPreferences: {
-      preload: path.join(currentDirectory, "preload.cjs"),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
-  });
-
-  await mainWindow.loadFile(rendererIndexFile);
-  hub.connectConsole(rendererConsoleConnection);
+  await createMainWindow();
 
   // Flush queued offline bug reports
   void bugQueue.flush();
@@ -572,11 +593,19 @@ if (!hasSingleInstanceLock) {
         mainWindow.restore();
       }
       mainWindow.focus();
+    } else if (BrowserWindow.getAllWindows().length === 0 && sessionHub) {
+      void createMainWindow();
     }
   });
 
-  app.whenReady().then(() => {
-    void bootstrapApplication();
+  app.whenReady().then(async () => {
+    await bootstrapApplication();
+
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        void createMainWindow();
+      }
+    });
   });
 }
 
