@@ -5,18 +5,11 @@ const desktop = window.centerConsoleDesktop;
 const menuToggleButton = document.getElementById("menu-toggle-button");
 const menuDrawer = document.getElementById("menu-drawer");
 const playerCountBadge = document.getElementById("player-count-badge");
-const storeExternalButton = document.getElementById("store-external-button");
 const settingsButton = document.getElementById("settings-button");
 const settingsModalOverlay = document.getElementById("settings-modal-overlay");
 const settingsCloseButton = document.getElementById("settings-close-button");
 const startFullscreenToggle = document.getElementById("setting-start-fullscreen");
 const keepDisplayAwakeToggle = document.getElementById("setting-keep-awake");
-const installedStoreGamesList = document.getElementById(
-  "installed-store-games-list"
-);
-const openLibraryFolderButton = document.getElementById(
-  "open-library-folder-button"
-);
 const clearCacheButton = document.getElementById("clear-cache-button");
 const lanPortInput = document.getElementById("setting-lan-port");
 const saveLanPortButton = document.getElementById("save-lan-port-button");
@@ -27,12 +20,8 @@ const developerMenuSection = document.getElementById("developer-menu-section");
 const sideloadButton = document.getElementById("sideload-button");
 const bugButton = document.getElementById("bug-button");
 const tipJarButton = document.getElementById("tip-jar-button");
-const authButton = document.getElementById("auth-button");
-const modeLanButton = document.getElementById("mode-lan");
-const modeProButton = document.getElementById("mode-pro");
 const joinHeading = document.getElementById("join-heading");
 const qrContainer = document.getElementById("qr-container");
-const roomCodeBadge = document.getElementById("room-code-badge");
 const joinUrlElement = document.getElementById("join-url");
 const rosterElement = document.getElementById("roster");
 const pingButton = document.getElementById("ping-button");
@@ -91,28 +80,9 @@ function getHighestMeasuredLatency() {
 
 function renderJoinPanel() {
   if (!state) return;
-  const isPro = state.connectionMode === "pro";
-  modeLanButton.classList.toggle("active", !isPro);
-  modeProButton.classList.toggle("active", isPro);
-
-  if (isPro) {
-    joinHeading.textContent = "Pro Remote Room";
-    const proState = state.proState;
-    qrContainer.innerHTML = proState?.qrCodeSvg ?? "<span>Connecting…</span>";
-    if (proState?.roomCode) {
-      roomCodeBadge.style.display = "inline-block";
-      roomCodeBadge.textContent = proState.roomCode;
-    } else {
-      roomCodeBadge.style.display = "none";
-    }
-    joinUrlElement.textContent =
-      proState?.joinUrl ?? proState?.error ?? "Connecting to Pro relay…";
-  } else {
-    joinHeading.textContent = "Scan to Join (LAN)";
-    qrContainer.innerHTML = state.lanQrCodeSvg ?? "";
-    roomCodeBadge.style.display = "none";
-    joinUrlElement.textContent = state.lanJoinUrl ?? "";
-  }
+  joinHeading.textContent = "Scan to Join (LAN)";
+  qrContainer.innerHTML = state.lanQrCodeSvg ?? "";
+  joinUrlElement.textContent = state.lanJoinUrl ?? "";
 }
 
 function setMenuOpen(open) {
@@ -164,49 +134,12 @@ function applySettingsToUi(settings) {
   developerMenuSection.style.display = settings.developerMode ? "" : "none";
 }
 
-function renderInstalledStoreGames(installedGames) {
-  const games = Array.isArray(installedGames) ? installedGames : [];
-  installedStoreGamesList.innerHTML = "";
-
-  if (games.length === 0) {
-    installedStoreGamesList.innerHTML = `<div class="settings-toggle-description">No Store games downloaded yet. All 12 Beta games are pre-installed.</div>`;
-    return;
-  }
-
-  for (const game of games) {
-    const row = document.createElement("div");
-    row.className = "settings-installed-item";
-    row.innerHTML = `
-      <span>${escapeHtml(game.name)} <span style="color:#57534e;font-weight:700;">v${escapeHtml(game.version || "0.1.0")}</span></span>
-      <button type="button" class="settings-small-button danger">Uninstall</button>
-    `;
-    const uninstallButton = row.querySelector("button");
-    uninstallButton?.addEventListener("click", async () => {
-      const result = await desktop.uninstallGame(game.id);
-      if (result.ok && state) {
-        state.games = result.games;
-        state.installedStoreGames = result.installedStoreGames ?? [];
-        renderLibrary();
-        renderInstalledStoreGames(state.installedStoreGames);
-        showToast(`Uninstalled ${game.name}.`);
-      } else {
-        showToast(`Could not uninstall ${game.name}.`);
-      }
-    });
-    installedStoreGamesList.appendChild(row);
-  }
-}
-
 async function refreshSettingsModal() {
   const data = await desktop.getSettings();
   if (state && data?.settings) {
     state.settings = data.settings;
-    state.installedStoreGames = data.installedStoreGames ?? [];
   }
   applySettingsToUi(data?.settings ?? state?.settings);
-  renderInstalledStoreGames(
-    data?.installedStoreGames ?? state?.installedStoreGames ?? []
-  );
 }
 
 function renderRoster() {
@@ -330,9 +263,8 @@ function buildActiveJoinContext() {
       qrCodeDataUrl: activeGameMeta?.qrCodeDataUrl ?? undefined,
     };
   }
-  const isPro = state.connectionMode === "pro";
-  const joinUrl = isPro ? state.proState?.joinUrl : state.lanJoinUrl;
-  const svgMarkup = isPro ? state.proState?.qrCodeSvg : state.lanQrCodeSvg;
+  const joinUrl = state.lanJoinUrl;
+  const svgMarkup = state.lanQrCodeSvg;
   const qrCodeDataUrl = svgMarkup
     ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`
     : (activeGameMeta?.qrCodeDataUrl ?? undefined);
@@ -512,40 +444,6 @@ desktop.onHostBridgeMessage((message) => {
   }
 });
 
-desktop.onProStateChange((proState) => {
-  if (state) {
-    state.proState = proState;
-    renderJoinPanel();
-    postContextToGameFrame();
-  }
-});
-
-desktop.onAuthChange((auth) => {
-  if (!state) return;
-  state.auth = auth;
-  if (auth) {
-    authButton.textContent = `${auth.displayName} (Sign out)`;
-    showToast(`Signed in as ${auth.displayName}!`);
-  } else {
-    authButton.textContent = "Sign in with Google";
-  }
-});
-
-desktop.onLibraryChange((update) => {
-  if (!state || !update) return;
-  if (update.ok && Array.isArray(update.games)) {
-    state.games = update.games;
-    if (Array.isArray(update.installedStoreGames)) {
-      state.installedStoreGames = update.installedStoreGames;
-      renderInstalledStoreGames(state.installedStoreGames);
-    }
-    renderLibrary();
-    showToast(`Installed ${update.gameId}!`);
-  } else if (update.error) {
-    showToast(update.error);
-  }
-});
-
 desktop.onActiveGameReloaded((payload) => {
   if (
     !gameStage.classList.contains("active") ||
@@ -587,7 +485,7 @@ function openDesktopBugDialog(defaultRole = "console") {
       version: game.version,
     })),
     appVersion: state?.appVersion,
-    mode: state?.connectionMode ?? "lan",
+    mode: "lan",
     onSubmit: async (payload) => {
       const result = await desktop.submitBugReport(payload);
       showToast(
@@ -598,14 +496,6 @@ function openDesktopBugDialog(defaultRole = "console") {
     },
   });
 }
-
-storeExternalButton.addEventListener("click", () => {
-  const baseUrl = (state?.webAppBaseUrl || "https://centerconsole.games").replace(
-    /\/+$/,
-    ""
-  );
-  void desktop.openExternalUrl(`${baseUrl}/#store`);
-});
 
 settingsButton.addEventListener("click", () => {
   setMenuOpen(false);
@@ -642,10 +532,6 @@ startFullscreenToggle.addEventListener("change", () => {
 
 keepDisplayAwakeToggle.addEventListener("change", () => {
   void saveSettingsPatch({ keepDisplayAwake: keepDisplayAwakeToggle.checked });
-});
-
-openLibraryFolderButton.addEventListener("click", () => {
-  void desktop.openLibraryFolder();
 });
 
 clearCacheButton.addEventListener("click", async () => {
@@ -697,39 +583,6 @@ tipJarButton?.addEventListener("click", () => {
   void desktop.openExternalUrl(tipUrl);
 });
 
-authButton.addEventListener("click", async () => {
-  setMenuOpen(false);
-  if (state?.auth) {
-    await desktop.signOut();
-    state.auth = null;
-    authButton.textContent = "Sign in with Google";
-    showToast("Signed out.");
-  } else {
-    await desktop.startGoogleSignIn();
-    showToast("Finish signing in with Google in your browser.");
-  }
-});
-
-modeLanButton.addEventListener("click", async () => {
-  const result = await desktop.setConnectionMode("lan");
-  if (result.ok) {
-    state.connectionMode = "lan";
-    renderJoinPanel();
-    postContextToGameFrame();
-  }
-});
-
-modeProButton.addEventListener("click", async () => {
-  const result = await desktop.setConnectionMode("pro");
-  if (!result.ok) {
-    showToast(result.error);
-    return;
-  }
-  state.connectionMode = "pro";
-  renderJoinPanel();
-  postContextToGameFrame();
-});
-
 pingButton.addEventListener("click", async () => {
   pingButton.disabled = true;
   pingButton.textContent = "Pinging…";
@@ -759,12 +612,8 @@ desktop.onMenuAction((action) => {
 // Initialize
 state = await desktop.getBootstrapState();
 applySettingsToUi(state.settings);
-renderInstalledStoreGames(state.installedStoreGames);
 for (const player of state.players ?? []) {
   playersById.set(player.playerId, player.name);
-}
-if (state.auth) {
-  authButton.textContent = `${state.auth.displayName} (Sign out)`;
 }
 renderJoinPanel();
 renderRoster();

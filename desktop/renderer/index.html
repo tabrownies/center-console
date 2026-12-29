@@ -350,7 +350,7 @@
       gap: 8px;
     }
 
-    .menu-section + .menu-section {
+    .menu-section+.menu-section {
       border-top: 2px solid #e5dccb;
       padding-top: 12px;
     }
@@ -852,8 +852,13 @@
     }
 
     @keyframes splashSlide {
-      from { transform: translateX(-15%); }
-      to { transform: translateX(135%); }
+      from {
+        transform: translateX(-15%);
+      }
+
+      to {
+        transform: translateX(135%);
+      }
     }
 
     #splash-cancel-button {
@@ -885,7 +890,8 @@
         <rect x="6.5" y="3.1" width="5.4" height="2.1" rx="0.8" fill="currentColor" stroke="none" />
         <rect x="13.4" y="3.1" width="2.8" height="2.1" rx="0.8" fill="currentColor" stroke="none" />
         <rect x="2" y="5" width="24" height="14" rx="3.8" />
-        <path d="M2.2 9.2H4.2A1.3 1.3 0 0 1 5.5 10.5V13.5A1.3 1.3 0 0 1 4.2 14.8H2.2Z" fill="currentColor" stroke="none" />
+        <path d="M2.2 9.2H4.2A1.3 1.3 0 0 1 5.5 10.5V13.5A1.3 1.3 0 0 1 4.2 14.8H2.2Z" fill="currentColor"
+          stroke="none" />
         <path d="M8.8 12h4.2M10.9 9.9v4.2" />
         <circle cx="18.3" cy="13.4" r="1.45" fill="currentColor" stroke="none" />
         <circle cx="21.1" cy="10.7" r="1.45" fill="currentColor" stroke="none" />
@@ -896,7 +902,6 @@
 
     <div class="header-right">
       <div id="player-count-badge">0 players joined</div>
-      <button id="store-external-button" type="button" class="pill-button" hidden style="display:none;">Game Catalog ↗</button>
       <button id="menu-toggle-button" type="button" aria-label="Open menu" aria-expanded="false">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"
           stroke-linecap="round" aria-hidden="true">
@@ -914,10 +919,6 @@
 
         <div class="menu-section">
           <div class="menu-label">Connection</div>
-          <div class="mode-switch" hidden style="display:none;">
-            <button id="mode-lan" type="button" class="mode-button active">Free LAN</button>
-            <button id="mode-pro" type="button" class="mode-button">Pro Remote</button>
-          </div>
           <button id="ping-button" type="button" class="action-button">Ping Controllers</button>
         </div>
 
@@ -926,7 +927,6 @@
           <button id="settings-button" type="button" class="menu-item">Settings</button>
           <button id="bug-button" type="button" class="menu-item">Report Bug</button>
           <button id="tip-jar-button" type="button" class="menu-item active">Buy the Dev a Pizza ↗</button>
-          <button id="auth-button" type="button" class="menu-item primary" hidden style="display:none;">Sign in with Google</button>
         </div>
       </div>
     </div>
@@ -936,7 +936,6 @@
     <aside class="join-panel">
       <h2 id="join-heading">Scan to Join</h2>
       <div id="qr-container"></div>
-      <div id="room-code-badge"></div>
       <div id="join-url"></div>
       <div class="roster-divider">
         <div class="roster-label">Players in Room</div>
@@ -977,7 +976,8 @@
     <div class="settings-dialog">
       <div class="settings-header">
         <h2 id="settings-modal-title">Settings</h2>
-        <button id="settings-close-button" type="button" class="settings-close-button" aria-label="Close settings">✕</button>
+        <button id="settings-close-button" type="button" class="settings-close-button"
+          aria-label="Close settings">✕</button>
       </div>
 
       <div class="settings-section-label">General</div>
@@ -985,7 +985,8 @@
       <label class="settings-toggle-row" for="setting-start-fullscreen">
         <div>
           <div class="settings-toggle-title">Start in Fullscreen</div>
-          <div class="settings-toggle-description">Launch Center Console fullscreen for TV play and toggle fullscreen immediately.</div>
+          <div class="settings-toggle-description">Launch Center Console fullscreen for TV play and toggle fullscreen
+            immediately.</div>
         </div>
         <input id="setting-start-fullscreen" type="checkbox" class="settings-checkbox" />
       </label>
@@ -993,27 +994,18 @@
       <label class="settings-toggle-row" for="setting-keep-awake">
         <div>
           <div class="settings-toggle-title">Keep Display Awake</div>
-          <div class="settings-toggle-description">Prevents the screen saver or display sleep while Center Console is open.</div>
+          <div class="settings-toggle-description">Prevents the screen saver or display sleep while Center Console is
+            open.</div>
         </div>
         <input id="setting-keep-awake" type="checkbox" class="settings-checkbox" />
       </label>
-
-      <div class="settings-card" hidden style="display:none;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <div>
-            <div class="settings-toggle-title">Manage Installed Games</div>
-            <div class="settings-toggle-description">Downloaded Store games stored in your local library folder.</div>
-          </div>
-          <button id="open-library-folder-button" type="button" class="settings-small-button secondary">Open Library Folder</button>
-        </div>
-        <div id="installed-store-games-list" class="settings-installed-list"></div>
-      </div>
 
       <div class="settings-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
           <div>
             <div class="settings-toggle-title">Clear Cache</div>
-            <div class="settings-toggle-description">Clears Electron session cache and any queued offline bug reports.</div>
+            <div class="settings-toggle-description">Clears Electron session cache and any queued offline bug reports.
+            </div>
           </div>
           <button id="clear-cache-button" type="button" class="settings-small-button">Clear Cache</button>
         </div>
@@ -1034,7 +1026,8 @@
           <label class="settings-toggle-row" for="developer-mode-toggle" hidden style="display:none;">
             <div>
               <div class="settings-toggle-title">Developer Mode (Show Sideload Folder)</div>
-              <div class="settings-toggle-description">Reveals the Sideload Folder option in the menu so you can test local Center Console game bundles.</div>
+              <div class="settings-toggle-description">Reveals the Sideload Folder option in the menu so you can test
+                local Center Console game bundles.</div>
             </div>
             <input id="developer-mode-toggle" type="checkbox" class="settings-checkbox" />
           </label>
@@ -1042,7 +1035,8 @@
           <label class="settings-toggle-row" for="setting-auto-reload" hidden style="display:none;">
             <div>
               <div class="settings-toggle-title">Auto-Reload Sideloaded Games</div>
-              <div class="settings-toggle-description">Watches the active sideloaded game folder and reloads automatically when you save files.</div>
+              <div class="settings-toggle-description">Watches the active sideloaded game folder and reloads
+                automatically when you save files.</div>
             </div>
             <input id="setting-auto-reload" type="checkbox" class="settings-checkbox" />
           </label>
@@ -1051,9 +1045,11 @@
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
               <div>
                 <div class="settings-toggle-title">Inspect Game &amp; Console</div>
-                <div class="settings-toggle-description">Opens a detached DevTools window to inspect your game and console logs.</div>
+                <div class="settings-toggle-description">Opens a detached DevTools window to inspect your game and
+                  console logs.</div>
               </div>
-              <button id="open-devtools-button" type="button" class="settings-small-button secondary">Open Game DevTools</button>
+              <button id="open-devtools-button" type="button" class="settings-small-button secondary">Open Game
+                DevTools</button>
             </div>
           </div>
         </div>
