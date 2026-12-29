@@ -1,0 +1,220 @@
+---
+import { Image } from "astro:assets";
+import { getCollection, render } from "astro:content";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import GameCard from "../../components/GameCard.astro";
+import {
+  SHOW_PRICE_TAG,
+  formatOriginLabel,
+  formatPriceLabel,
+  formatTagLabel,
+  isPlayStyleTag,
+  sortGameTags,
+} from "../../data/game_tags";
+
+export async function getStaticPaths() {
+  const games = await getCollection("games");
+  return games.map((gameEntry) => ({
+    params: { id: gameEntry.id },
+    props: { gameEntry },
+  }));
+}
+
+const { gameEntry } = Astro.props;
+const { Content } = await render(gameEntry);
+const {
+  title,
+  briefDescription,
+  minimumPlayers,
+  maximumPlayers,
+  recommendedPlayers,
+  screenshots,
+  accent,
+  origin,
+  priceCents,
+  tags,
+} = gameEntry.data;
+
+const sortedTags = sortGameTags(tags);
+const originLabel = formatOriginLabel(origin);
+const priceLabel = formatPriceLabel(priceCents);
+
+const allGames = (await getCollection("games")).sort((first, second) =>
+  first.data.title.localeCompare(second.data.title)
+);
+const currentTagSet = new Set(tags);
+
+function computeSimilarityScore(candidateGame: (typeof allGames)[number]): number {
+  let score = 0;
+  for (const candidateTag of candidateGame.data.tags) {
+    if (currentTagSet.has(candidateTag)) {
+      score += isPlayStyleTag(candidateTag) ? 2 : 3;
+    }
+  }
+  const hasOverlappingPlayers =
+    candidateGame.data.minimumPlayers <= maximumPlayers &&
+    candidateGame.data.maximumPlayers >= minimumPlayers;
+  if (hasOverlappingPlayers) {
+    score += 1;
+  }
+  return score;
+}
+
+const similarGames = allGames
+  .filter((entry) => entry.id !== gameEntry.id)
+  .sort((first, second) => {
+    const scoreDifference =
+      computeSimilarityScore(second) - computeSimilarityScore(first);
+    if (scoreDifference !== 0) {
+      return scoreDifference;
+    }
+    return first.data.title.localeCompare(second.data.title);
+  })
+  .slice(0, 4);
+---
+
+<BaseLayout
+  title={`${title} — Center Console`}
+  description={briefDescription}
+  currentGameId={gameEntry.id}
+  currentGameName={title}
+>
+  <div class="breadcrumb-bar">
+    <a class="pill-button" href="/games">← Back to Game Catalog</a>
+  </div>
+
+  <article class="panel game-hero-panel" style={`--accent:${accent}`}>
+    <div class="game-hero-cap">
+      <div class="cartridge-ridges" aria-hidden="true">
+        <span></span>
+        <span></span>
+      </div>
+      <div class="game-hero-badges">
+        <span class="badge-pill">
+          {minimumPlayers}–{maximumPlayers} Players
+        </span>
+        {
+          recommendedPlayers && (
+            <span class="badge-pill">Best with {recommendedPlayers}</span>
+          )
+        }
+      </div>
+    </div>
+
+    <div class="game-hero-body">
+      <div class="game-hero-copy">
+        <h1 class="game-hero-title">{title}</h1>
+        <p class="game-hero-tagline">{briefDescription}</p>
+        <div class="game-tag-row" aria-label="Game origin and tags">
+          <span class="game-tag-pill origin-badge">{originLabel}</span>
+          {
+            SHOW_PRICE_TAG && (
+              <span class="game-tag-pill price-badge">{priceLabel}</span>
+            )
+          }
+          {
+            sortedTags.map((tag) => (
+              <span class:list={["game-tag-pill", { "play-style": isPlayStyleTag(tag) }]}>
+                {formatTagLabel(tag)}
+              </span>
+            ))
+          }
+        </div>
+      </div>
+      <div class="game-hero-cta">
+        <a class="cta-button" href="/download">Download Center Console</a>
+        <span class="game-hero-cta-note">
+          Included free on macOS &amp; Windows · Phones join via QR
+        </span>
+      </div>
+    </div>
+
+    <section class="game-detail-section" aria-label="Screenshots">
+      {
+        screenshots.length > 0 ? (
+          <div class="screenshot-carousel-shell" data-screenshot-carousel>
+            {screenshots.length > 1 && (
+              <button
+                type="button"
+                class="carousel-arrow carousel-arrow-left"
+                data-carousel-previous
+                aria-label="Previous screenshot"
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M19 12H5" />
+                  <path d="M12 19l-7-7 7-7" />
+                </svg>
+              </button>
+            )}
+            <div class="screenshot-carousel" data-carousel-track>
+              {screenshots.map((screenshot) => (
+                <figure class="screenshot-slide">
+                  <div class="screenshot-frame">
+                    <Image
+                      src={screenshot.image}
+                      alt={screenshot.description}
+                    />
+                  </div>
+                  <figcaption class="screenshot-caption">
+                    {screenshot.description}
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+            {screenshots.length > 1 && (
+              <button
+                type="button"
+                class="carousel-arrow carousel-arrow-right"
+                data-carousel-next
+                aria-label="Next screenshot"
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12h14" />
+                  <path d="M12 5l7 7-7 7" />
+                </svg>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div class="screenshots-empty-state">
+            <p class="screenshots-empty-title">Screenshots coming soon</p>
+            <p class="muted">
+              {title} ships built into Center Console Beta today—download the app on Mac or Windows, connect to your TV, and scan the QR code to jump right in.
+            </p>
+          </div>
+        )
+      }
+    </section>
+
+    <section class="game-detail-section" aria-labelledby="about-heading">
+      <h2 id="about-heading" class="section-heading">About {title}</h2>
+      <div class="game-prose">
+        <Content />
+      </div>
+    </section>
+  </article>
+
+  <section aria-labelledby="more-games-heading">
+    <div class="more-games-header">
+      <h2 id="more-games-heading">More Similar Games</h2>
+      <a class="pill-button" href="/games">See All Games →</a>
+    </div>
+    <div class="card-grid">
+      {
+        similarGames.map((similarGame) => (
+          <GameCard
+            id={similarGame.id}
+            title={similarGame.data.title}
+            briefDescription={similarGame.data.briefDescription}
+            minimumPlayers={similarGame.data.minimumPlayers}
+            maximumPlayers={similarGame.data.maximumPlayers}
+            accent={similarGame.data.accent}
+            origin={similarGame.data.origin}
+            priceCents={similarGame.data.priceCents}
+            tags={similarGame.data.tags}
+          />
+        ))
+      }
+    </div>
+  </section>
+</BaseLayout>

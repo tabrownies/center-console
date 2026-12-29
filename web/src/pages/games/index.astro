@@ -1,0 +1,40 @@
+---
+import { getCollection } from "astro:content";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import GameCard from "../../components/GameCard.astro";
+
+const games = (await getCollection("games")).sort((first, second) =>
+  first.data.title.localeCompare(second.data.title)
+);
+---
+
+<BaseLayout
+  title="Game Catalog — Center Console"
+  description="Explore all 12 free built-in party games included with Center Console on local Wi-Fi."
+>
+  <div class="panel catalog-bar">
+    <div>
+      <h1>Game Catalog</h1>
+      <p class="muted">{games.length} free party games built in—ready to play on local Wi-Fi.</p>
+    </div>
+    <a class="cta-button" href="/download">Download Center Console</a>
+  </div>
+
+  <div class="card-grid">
+    {
+      games.map((gameEntry) => (
+        <GameCard
+          id={gameEntry.id}
+          title={gameEntry.data.title}
+          briefDescription={gameEntry.data.briefDescription}
+          minimumPlayers={gameEntry.data.minimumPlayers}
+          maximumPlayers={gameEntry.data.maximumPlayers}
+          accent={gameEntry.data.accent}
+          origin={gameEntry.data.origin}
+          priceCents={gameEntry.data.priceCents}
+          tags={gameEntry.data.tags}
+        />
+      ))
+    }
+  </div>
+</BaseLayout>

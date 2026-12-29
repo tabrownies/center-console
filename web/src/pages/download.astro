@@ -1,0 +1,77 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+
+<BaseLayout
+  title="Download Center Console (Beta) — macOS & Windows"
+  description="Download Center Console Beta for macOS or Windows. All 12 party games ship pre-installed for offline local Wi-Fi play—free forever on LAN."
+>
+  <div class="panel download-hero">
+    <div>
+      <h1>Download Center Console (Beta)</h1>
+      <p class="muted">
+        All 12 party games ship pre-installed for offline local Wi-Fi play—no account required, no DRM, and free forever on LAN.
+      </p>
+    </div>
+    <a class="pill-button" href="/games">Browse 12 Built-In Games →</a>
+  </div>
+
+  <div class="download-grid">
+    <article class="panel download-card">
+      <div class="download-card-header">
+        <h2>macOS (Beta)</h2>
+        <span class="players-tag">macOS 12+ · .dmg</span>
+      </div>
+      <p class="muted">
+        Works on Apple Silicon and Intel Macs. Plug into your TV or play right on your Mac display.
+      </p>
+      <div class="button-row" style="margin-top:4px;">
+        <a class="cta-button" href="/downloads/Center-Console-Beta-Mac.dmg" download>
+          Download for Mac (Beta)
+        </a>
+      </div>
+      <div class="install-guide-box">
+        <h3>Unsigned Beta Install Guide (2 Steps)</h3>
+        <ol class="download-steps">
+          <li>
+            Open the <code>.dmg</code> and drag <strong>Center Console Beta</strong> into <strong>Applications</strong>.
+          </li>
+          <li>
+            If macOS blocks the first launch, open <em>System Settings → Privacy &amp; Security</em>, scroll down, and click <strong>Open Anyway</strong>.
+          </li>
+        </ol>
+      </div>
+    </article>
+
+    <article class="panel download-card">
+      <div class="download-card-header">
+        <h2>Windows (Beta)</h2>
+        <span class="players-tag">Windows 10 / 11 · .exe</span>
+      </div>
+      <p class="muted">
+        64-bit Windows installer. Runs a local Wi-Fi room so any iPhone or Android phone can join by scanning the QR code.
+      </p>
+      <div class="button-row" style="margin-top:4px;">
+        <a class="cta-button yellow" href="/downloads/Center-Console-Beta-Windows.exe" download>
+          Download for Windows (Beta)
+        </a>
+      </div>
+      <div class="install-guide-box">
+        <h3>Unsigned Beta Install Guide (2 Steps)</h3>
+        <ol class="download-steps">
+          <li>Run the downloaded <strong>Center Console Beta</strong> installer.</li>
+          <li>On the Windows SmartScreen prompt, click <strong>More info → Run anyway</strong>.</li>
+        </ol>
+      </div>
+    </article>
+  </div>
+
+  <div class="panel download-note">
+    <div>
+      <h2>Everything included out of the box</h2>
+      <p class="muted">
+        Every download includes all 12 party games pre-installed and ready to play offline on local Wi-Fi. Players join from their phone browser—no app store downloads or accounts needed.
+      </p>
+    </div>
+  </div>
+</BaseLayout>

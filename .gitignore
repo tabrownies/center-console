@@ -1,6 +1,9 @@
 # Dependencies & build output
 node_modules/
 dist/
+web/node_modules/
+web/dist/
+web/.astro/
 *.tsbuildinfo
 desktop/starter_games/
 desktop/renderer/bug_reporter.js

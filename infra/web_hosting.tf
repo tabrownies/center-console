@@ -17,6 +17,31 @@ resource "aws_cloudfront_origin_access_control" "web" {
   signing_protocol                  = "sigv4"
 }
 
+resource "aws_cloudfront_function" "web_route_rewrite" {
+  name    = "centerconsole-${var.environment}-web-route-rewrite"
+  runtime = "cloudfront-js-2.0"
+  comment = "Rewrite extensionless Astro routes to directory index.html"
+  publish = true
+  code    = <<-EOF
+    function handler(event) {
+      var request = event.request;
+      var uri = request.uri;
+
+      if (uri.startsWith("/downloads/")) {
+        return request;
+      }
+
+      if (uri.endsWith("/")) {
+        request.uri += "index.html";
+      } else if (!uri.includes(".")) {
+        request.uri += "/index.html";
+      }
+
+      return request;
+    }
+  EOF
+}
+
 resource "aws_cloudfront_distribution" "web" {
   enabled             = true
   is_ipv6_enabled     = true
@@ -36,6 +61,11 @@ resource "aws_cloudfront_distribution" "web" {
     allowed_methods        = ["GET", "HEAD", "OPTIONS"]
     cached_methods         = ["GET", "HEAD"]
     compress               = true
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.web_route_rewrite.arn
+    }
 
     forwarded_values {
       query_string = false
