@@ -13,11 +13,13 @@
   },
   "dependencies": {
     "@centerconsole/sdk": "file:../sdk",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/qrcode": "^1.5.5",
+    "@types/ws": "^8.18.2",
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8",
     "tsx": "^4.19.0",
@@ -36,7 +38,10 @@
     ],
     "mac": {
       "category": "public.app-category.games",
-      "target": ["dmg", "zip"],
+      "target": [
+        "dmg",
+        "zip"
+      ],
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
       "entitlements": "build/entitlements.mac.plist",
@@ -44,7 +49,9 @@
       "notarize": true
     },
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "signAndEditExecutable": false
     }
   }
