@@ -1,6 +1,7 @@
 data "archive_file" "beta_api_lambda" {
   type        = "zip"
-  source_file = "${path.module}/beta_api_lambda/index.mjs"
+  source_dir  = "${path.module}/beta_api_lambda"
+  excludes    = ["index.test.mjs"]
   output_path = "${path.module}/beta_api_lambda.zip"
 }
 
@@ -23,6 +24,28 @@ resource "aws_dynamodb_table" "waitlist" {
   attribute {
     name = "email"
     type = "S"
+  }
+}
+
+resource "aws_dynamodb_table" "users" {
+  name         = "centerconsole-${var.environment}-users"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "userId"
+
+  attribute {
+    name = "userId"
+    type = "S"
+  }
+
+  attribute {
+    name = "stripeCustomerId"
+    type = "S"
+  }
+
+  global_secondary_index {
+    name            = "stripeCustomerId-index"
+    hash_key        = "stripeCustomerId"
+    projection_type = "ALL"
   }
 }
 
@@ -52,14 +75,29 @@ resource "aws_iam_role_policy" "beta_api_lambda_dynamodb" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect = "Allow"
-      Action = ["dynamodb:PutItem"]
-      Resource = [
-        aws_dynamodb_table.bugs.arn,
-        aws_dynamodb_table.waitlist.arn
-      ]
-    }]
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = ["dynamodb:PutItem"]
+        Resource = [
+          aws_dynamodb_table.bugs.arn,
+          aws_dynamodb_table.waitlist.arn
+        ]
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "dynamodb:GetItem",
+          "dynamodb:PutItem",
+          "dynamodb:UpdateItem",
+          "dynamodb:Query"
+        ]
+        Resource = [
+          aws_dynamodb_table.users.arn,
+          "${aws_dynamodb_table.users.arn}/index/*"
+        ]
+      }
+    ]
   })
 }
 
@@ -75,9 +113,18 @@ resource "aws_lambda_function" "beta_api" {
 
   environment {
     variables = {
-      BUGS_TABLE      = aws_dynamodb_table.bugs.name
-      WAITLIST_TABLE  = aws_dynamodb_table.waitlist.name
-      BUG_WEBHOOK_URL = var.bug_webhook_url
+      BUGS_TABLE            = aws_dynamodb_table.bugs.name
+      WAITLIST_TABLE        = aws_dynamodb_table.waitlist.name
+      USERS_TABLE           = aws_dynamodb_table.users.name
+      BUG_WEBHOOK_URL       = var.bug_webhook_url
+      API_BASE_URL          = "https://api.${var.domain_name}"
+      WEB_APP_BASE_URL      = "https://${var.domain_name}"
+      RELAY_JWT_SECRET      = var.relay_jwt_secret
+      GOOGLE_CLIENT_ID      = var.google_client_id
+      GOOGLE_CLIENT_SECRET  = var.google_client_secret
+      STRIPE_SECRET_KEY     = var.stripe_secret_key
+      STRIPE_WEBHOOK_SECRET = var.stripe_webhook_secret
+      STRIPE_PRO_PRICE_ID   = var.stripe_pro_price_id
     }
   }
 }
@@ -87,7 +134,7 @@ resource "aws_apigatewayv2_api" "beta_api" {
   protocol_type = "HTTP"
 
   cors_configuration {
-    allow_headers = ["Content-Type"]
+    allow_headers = ["Content-Type", "Authorization"]
     allow_methods = ["GET", "POST", "OPTIONS"]
     allow_origins = ["*"]
   }

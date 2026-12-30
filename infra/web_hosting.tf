@@ -27,7 +27,7 @@ resource "aws_cloudfront_function" "web_route_rewrite" {
       var request = event.request;
       var uri = request.uri;
 
-      if (uri.startsWith("/downloads/")) {
+      if (uri.startsWith("/downloads/") || uri.startsWith("/bundles/")) {
         return request;
       }
 
@@ -66,6 +66,26 @@ resource "aws_cloudfront_distribution" "web" {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.web_route_rewrite.arn
     }
+
+    forwarded_values {
+      query_string = false
+      cookies {
+        forward = "none"
+      }
+    }
+  }
+
+  # Serve Pro controller game bundles under /bundles/*
+  ordered_cache_behavior {
+    path_pattern           = "/bundles/*"
+    target_origin_id       = "web-s3"
+    viewer_protocol_policy = "redirect-to-https"
+    allowed_methods        = ["GET", "HEAD", "OPTIONS"]
+    cached_methods         = ["GET", "HEAD"]
+    compress               = true
+    min_ttl                = 0
+    default_ttl            = 300
+    max_ttl                = 86400
 
     forwarded_values {
       query_string = false

@@ -16,6 +16,7 @@ on:
       - "desktop/**"
       - "sdk/**"
       - "games/**"
+      - "relay/**"
       - ".github/workflows/deploy-beta.yml"
 
 concurrency:
@@ -30,6 +31,8 @@ jobs:
       installers: ${{ github.event_name == 'workflow_dispatch' && inputs.build_installers || steps.filter.outputs.installers == 'true' }}
       web: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.web == 'true' }}
       infra: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.infra == 'true' }}
+      bundles: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bundles == 'true' }}
+      relay: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.relay == 'true' }}
     steps:
       - name: Checkout repository
         if: github.event_name == 'push'
@@ -50,6 +53,12 @@ jobs:
               - "sdk/tools/bug_reporter.ts"
             infra:
               - "infra/**"
+            bundles:
+              - "sdk/**"
+              - "games/**"
+              - "desktop/scripts/bundle_starter_games.ts"
+            relay:
+              - "relay/**"
 
   build-mac:
     name: Build macOS Installer
@@ -129,17 +138,40 @@ jobs:
           path: release-artifacts/Center-Console-Beta-Windows.exe
           retention-days: 1
 
+  build-relay:
+    name: Build Rust Pro Relay (ARM64)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.relay == 'true'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build release binary
+        working-directory: relay
+        run: cargo build --release
+
+      - name: Upload relay binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: relay-binary
+          path: relay/target/release/centerconsole-relay
+          retention-days: 1
+
   deploy-aws:
-    name: Deploy Infrastructure, Website & Installers
-    needs: [detect-changes, build-mac, build-win]
+    name: Deploy Infrastructure, Website, Bundles, Relay & Installers
+    needs: [detect-changes, build-mac, build-win, build-relay]
     if: >-
       always() &&
       needs.detect-changes.result == 'success' &&
       (needs.build-mac.result == 'success' || needs.build-mac.result == 'skipped') &&
       (needs.build-win.result == 'success' || needs.build-win.result == 'skipped') &&
+      (needs.build-relay.result == 'success' || needs.build-relay.result == 'skipped') &&
       (
         needs.detect-changes.outputs.infra == 'true' ||
         needs.detect-changes.outputs.web == 'true' ||
+        needs.detect-changes.outputs.bundles == 'true' ||
+        needs.build-relay.result == 'success' ||
         needs.build-mac.result == 'success' ||
         needs.build-win.result == 'success'
       )
@@ -176,6 +208,12 @@ jobs:
           TF_VAR_aws_region: ${{ vars.AWS_REGION || 'us-west-2' }}
           TF_VAR_create_route53_zone: ${{ vars.CREATE_ROUTE53_ZONE || 'true' }}
           TF_VAR_bug_webhook_url: ${{ secrets.BUG_WEBHOOK_URL }}
+          TF_VAR_relay_jwt_secret: ${{ secrets.RELAY_JWT_SECRET }}
+          TF_VAR_google_client_id: ${{ secrets.GOOGLE_CLIENT_ID }}
+          TF_VAR_google_client_secret: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          TF_VAR_stripe_secret_key: ${{ secrets.STRIPE_SECRET_KEY }}
+          TF_VAR_stripe_webhook_secret: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          TF_VAR_stripe_pro_price_id: ${{ secrets.STRIPE_PRO_PRICE_ID }}
         run: terraform apply -auto-approve
 
       - name: Read Terraform outputs
@@ -185,9 +223,10 @@ jobs:
           echo "web_bucket=$(terraform output -raw web_bucket_name)" >> "$GITHUB_OUTPUT"
           echo "distribution_id=$(terraform output -raw cloudfront_distribution_id)" >> "$GITHUB_OUTPUT"
           echo "site_url=$(terraform output -raw site_url)" >> "$GITHUB_OUTPUT"
+          echo "relay_instance_id=$(terraform output -raw relay_instance_id)" >> "$GITHUB_OUTPUT"
 
-      - name: Setup Node.js for website build
-        if: needs.detect-changes.outputs.web == 'true'
+      - name: Setup Node.js
+        if: needs.detect-changes.outputs.web == 'true' || needs.detect-changes.outputs.bundles == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -202,7 +241,36 @@ jobs:
         run: |
           aws s3 sync web/dist/ "s3://${{ steps.terraform_outputs.outputs.web_bucket }}/" \
             --delete \
-            --exclude "downloads/*"
+            --exclude "downloads/*" \
+            --exclude "bundles/*" \
+            --exclude "relay/*"
+
+      - name: Build and sync starter game bundles to S3 /bundles/
+        if: needs.detect-changes.outputs.bundles == 'true'
+        run: |
+          (cd sdk && npm ci && npm run build)
+          (cd desktop && npm ci && npm run bundle-starters)
+          aws s3 sync desktop/starter_games/ "s3://${{ steps.terraform_outputs.outputs.web_bucket }}/bundles/" --delete
+
+      - name: Download Rust relay binary artifact
+        if: needs.build-relay.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: relay-binary
+          path: relay-artifacts
+
+      - name: Upload relay binary to S3 and restart EC2 via SSM
+        if: needs.build-relay.result == 'success'
+        run: |
+          aws s3 cp relay-artifacts/centerconsole-relay \
+            "s3://${{ steps.terraform_outputs.outputs.web_bucket }}/relay/centerconsole-relay"
+          instance_id="${{ steps.terraform_outputs.outputs.relay_instance_id }}"
+          if [ -n "$instance_id" ]; then
+            aws ssm send-command \
+              --instance-ids "$instance_id" \
+              --document-name "AWS-RunShellScript" \
+              --parameters 'commands=["aws s3 cp s3://${{ steps.terraform_outputs.outputs.web_bucket }}/relay/centerconsole-relay /opt/centerconsole-relay/centerconsole-relay.new","chmod +x /opt/centerconsole-relay/centerconsole-relay.new","mv /opt/centerconsole-relay/centerconsole-relay.new /opt/centerconsole-relay/centerconsole-relay","systemctl enable --now centerconsole-relay.service","systemctl restart centerconsole-relay.service"]'
+          fi
 
       - name: Download macOS installer artifact
         if: needs.build-mac.result == 'success'
@@ -233,10 +301,12 @@ jobs:
           fi
 
       - name: Invalidate CloudFront cache
-        if: needs.detect-changes.outputs.web == 'true' || needs.build-mac.result == 'success' || needs.build-win.result == 'success'
+        if: needs.detect-changes.outputs.web == 'true' || needs.detect-changes.outputs.bundles == 'true' || needs.build-mac.result == 'success' || needs.build-win.result == 'success'
         run: |
           if [ "${{ needs.detect-changes.outputs.web }}" = "true" ]; then
             invalidation_path="/*"
+          elif [ "${{ needs.detect-changes.outputs.bundles }}" = "true" ]; then
+            invalidation_path="/bundles/*"
           else
             invalidation_path="/downloads/*"
           fi
