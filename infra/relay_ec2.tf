@@ -113,7 +113,7 @@ resource "aws_instance" "relay" {
     }
     CADDYEOF
 
-    cat <<ENVEOF > /etc/centerconsole-relay.env
+    cat <<'ENVEOF' > /etc/centerconsole-relay.env
     PORT=8080
     RELAY_JWT_SECRET=${var.relay_jwt_secret}
     ENVEOF
