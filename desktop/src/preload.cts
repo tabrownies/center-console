@@ -12,6 +12,11 @@ contextBridge.exposeInMainWorld("centerConsoleDesktop", {
     ipcRenderer.invoke("desktop:update-settings", partialSettings),
   clearCache: () => ipcRenderer.invoke("desktop:clear-cache"),
   openTipJar: () => ipcRenderer.invoke("desktop:open-tip-jar"),
+  setSessionMode: (mode: "lan" | "pro") =>
+    ipcRenderer.invoke("desktop:set-session-mode", mode),
+  signInWithGoogle: () => ipcRenderer.invoke("desktop:pro-sign-in"),
+  signOutPro: () => ipcRenderer.invoke("desktop:pro-sign-out"),
+  openProPage: () => ipcRenderer.invoke("desktop:open-pro-page"),
   gameStorageRequest: (request: {
     gameId: string;
     operation: "get" | "set" | "delete" | "list";
@@ -49,6 +54,14 @@ contextBridge.exposeInMainWorld("centerConsoleDesktop", {
     ipcRenderer.on("desktop:select-game-requested", listener);
     return () => {
       ipcRenderer.removeListener("desktop:select-game-requested", listener);
+    };
+  },
+  onProStateChanged: (callback: (payload: unknown) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: unknown) =>
+      callback(payload);
+    ipcRenderer.on("desktop:pro-state-changed", listener);
+    return () => {
+      ipcRenderer.removeListener("desktop:pro-state-changed", listener);
     };
   },
 });

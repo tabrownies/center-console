@@ -27,22 +27,81 @@ import {
   type ClientConnection,
 } from "@centerconsole/sdk/server";
 import { OfflineBugReportQueue } from "./bug_queue.js";
+import { ProAuthManager } from "./pro_auth_manager.js";
+import { ProRelayAdapter, type ProRoomState } from "./pro_relay_adapter.js";
 
 const DEFAULT_LAN_PORT = 3000;
 const MINIMUM_LAN_PORT = 1024;
 const MAXIMUM_LAN_PORT = 65535;
 const PORT_FALLBACK_ATTEMPTS = 20;
 const DISCONNECT_GRACE_MILLISECONDS = 8_000;
-const API_BASE_URL =
-  process.env.CENTERCONSOLE_API_URL ?? "https://api.centerconsole.games";
-const WEB_APP_BASE_URL =
-  process.env.CENTERCONSOLE_WEB_URL ?? "https://centerconsole.games";
-const STRIPE_TIP_JAR_URL =
-  process.env.CENTERCONSOLE_TIP_JAR_URL ??
-  "https://donate.stripe.com/8x2fZhdPRdns7CA5XnfAc00";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 const desktopRootDirectory = path.resolve(currentDirectory, "..");
+
+function loadLocalDevelopmentEnvironment(): void {
+  if (app.isPackaged) return;
+  const candidateEnvPaths = [
+    path.resolve(desktopRootDirectory, "..", ".env"),
+    path.join(desktopRootDirectory, ".env"),
+  ];
+  for (const envPath of candidateEnvPaths) {
+    if (!fs.existsSync(envPath)) continue;
+    try {
+      const content = fs.readFileSync(envPath, "utf8");
+      for (const rawLine of content.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith("#")) continue;
+        const separatorIndex = line.indexOf("=");
+        if (separatorIndex <= 0) continue;
+        const key = line.slice(0, separatorIndex).trim();
+        if (
+          !key.startsWith("CENTERCONSOLE_") &&
+          !key.startsWith("PUBLIC_") &&
+          key !== "API_BASE_URL" &&
+          key !== "WEB_APP_BASE_URL"
+        ) {
+          continue;
+        }
+        if (process.env[key] !== undefined) continue;
+        let value = line.slice(separatorIndex + 1).trim();
+        if (
+          (value.startsWith('"') && value.endsWith('"')) ||
+          (value.startsWith("'") && value.endsWith("'"))
+        ) {
+          value = value.slice(1, -1);
+        }
+        process.env[key] = value;
+      }
+    } catch {
+      // ignore unreadable local .env
+    }
+  }
+}
+
+loadLocalDevelopmentEnvironment();
+
+const API_BASE_URL =
+  process.env.CENTERCONSOLE_API_URL ??
+  process.env.PUBLIC_API_BASE_URL ??
+  process.env.API_BASE_URL ??
+  "https://api.centerconsole.games";
+const WEB_APP_BASE_URL =
+  process.env.CENTERCONSOLE_WEB_URL ??
+  process.env.WEB_APP_BASE_URL ??
+  "https://centerconsole.games";
+const RELAY_WEBSOCKET_URL =
+  process.env.CENTERCONSOLE_RELAY_URL ??
+  process.env.PUBLIC_RELAY_WEBSOCKET_URL ??
+  "wss://relay.centerconsole.games";
+const BUNDLES_BASE_URL =
+  process.env.CENTERCONSOLE_BUNDLES_URL ??
+  process.env.PUBLIC_BUNDLES_BASE_URL ??
+  `${WEB_APP_BASE_URL.replace(/\/+$/, "")}/bundles`;
+const STRIPE_TIP_JAR_URL =
+  process.env.CENTERCONSOLE_TIP_JAR_URL ??
+  process.env.PUBLIC_STRIPE_TIP_JAR_URL ??
+  "https://donate.stripe.com/8x2fZhdPRdns7CA5XnfAc00";
 const starterGamesDirectory = path.join(desktopRootDirectory, "starter_games");
 const applicationIconPath = path.join(
   desktopRootDirectory,
@@ -72,6 +131,8 @@ let desktopSettings: DesktopSettings = { ...DEFAULT_DESKTOP_SETTINGS };
 let powerSaveBlockerId: number | null = null;
 let sessionHub: SessionHub | null = null;
 let rendererConsoleConnection: ClientConnection | null = null;
+let sessionMode: "lan" | "pro" = "lan";
+let proRelayAdapter: ProRelayAdapter | null = null;
 
 async function createMainWindow(): Promise<void> {
   const window = new BrowserWindow({
@@ -292,7 +353,11 @@ async function bootstrapApplication(): Promise<void> {
     getLauncherGames: () => catalog.getLauncherGameSummaries(),
     onMainControllerReturnToLauncher: () => {
       catalog.selectGame(null);
-      hub.reloadAllPlayers(null);
+      if (sessionMode === "pro") {
+        proRelayAdapter?.setActiveGame(null);
+      } else {
+        hub.reloadAllPlayers(null);
+      }
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send("desktop:return-to-lobby");
       }
@@ -382,6 +447,32 @@ async function bootstrapApplication(): Promise<void> {
     },
   };
 
+  const proAuthManager = new ProAuthManager(
+    userDataDirectory,
+    API_BASE_URL,
+    process.env.CENTERCONSOLE_PRO_DEV_TOKEN
+  );
+
+  const sendProStateToRenderer = (proRoomState: ProRoomState) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("desktop:pro-state-changed", {
+        sessionMode,
+        auth: proAuthManager.getState(),
+        proRoom: proRoomState,
+      });
+    }
+  };
+
+  proRelayAdapter = new ProRelayAdapter({
+    hub,
+    relayWebSocketUrl: RELAY_WEBSOCKET_URL,
+    webAppBaseUrl: WEB_APP_BASE_URL,
+    bundlesBaseUrl: BUNDLES_BASE_URL,
+    onStateChange: (proRoomState) => {
+      sendProStateToRenderer(proRoomState);
+    },
+  });
+
   const lanBaseUrl = `http://127.0.0.1:${lanPort}`;
 
   const buildActiveGameLaunchPayload = () => {
@@ -390,8 +481,12 @@ async function bootstrapApplication(): Promise<void> {
       return null;
     }
     const rawHtml = fs.readFileSync(activeGame.consoleEntryFile, "utf8");
-    const qrCodeDataUrl = lanQrCodeSvg
-      ? encodeSvgDataUrl(lanQrCodeSvg)
+    const activeQrSvg =
+      sessionMode === "pro"
+        ? (proRelayAdapter?.getState().qrCodeSvg ?? null)
+        : lanQrCodeSvg;
+    const qrCodeDataUrl = activeQrSvg
+      ? encodeSvgDataUrl(activeQrSvg)
       : null;
     const sandboxedConsoleHtml = injectSandboxedCsp(
       rawHtml,
@@ -411,13 +506,17 @@ async function bootstrapApplication(): Promise<void> {
     };
   };
 
-  ipcMain.handle("desktop:get-bootstrap-state", () => {
+  ipcMain.handle("desktop:get-bootstrap-state", async () => {
     catalog.reload();
+    const authState = await proAuthManager.refreshAccount();
     return {
       appVersion: app.getVersion(),
+      sessionMode,
       lanJoinUrl,
       lanQrCodeSvg,
       portFallbackNotice,
+      auth: authState,
+      proRoom: proRelayAdapter?.getState() ?? null,
       games: catalog.getLauncherGameSummaries(),
       settings: desktopSettings,
       players: hub.getConnectedRoster(),
@@ -434,7 +533,11 @@ async function bootstrapApplication(): Promise<void> {
       }
 
       if (catalog.activeGameId !== previousGameId) {
-        hub.reloadAllPlayers(catalog.activeGameId);
+        if (sessionMode === "pro") {
+          proRelayAdapter?.setActiveGame(catalog.activeGameId);
+        } else {
+          hub.reloadAllPlayers(catalog.activeGameId);
+        }
       }
 
       const launchPayload = buildActiveGameLaunchPayload();
@@ -445,6 +548,120 @@ async function bootstrapApplication(): Promise<void> {
       return launchPayload;
     }
   );
+
+  let sessionModeSwitchInFlight = false;
+
+  ipcMain.handle("desktop:set-session-mode", async (_event, nextMode: "lan" | "pro") => {
+    const normalizedMode = nextMode === "pro" ? "pro" : "lan";
+    if (sessionModeSwitchInFlight) {
+      return {
+        ok: true,
+        busy: true,
+        sessionMode,
+        auth: proAuthManager.getState(),
+        proRoom: proRelayAdapter?.getState() ?? null,
+      };
+    }
+    if (normalizedMode === sessionMode) {
+      return {
+        ok: true,
+        sessionMode,
+        auth: proAuthManager.getState(),
+        proRoom: proRelayAdapter?.getState() ?? null,
+      };
+    }
+
+    sessionModeSwitchInFlight = true;
+    try {
+      if (normalizedMode === "pro") {
+        const refreshedAuth = await proAuthManager.refreshAccount();
+        const token = proAuthManager.getSessionToken();
+        if (!refreshedAuth.signedIn || !token) {
+          return {
+            ok: false,
+            error: "Sign in with Google to use Pro Mode.",
+            sessionMode,
+            auth: refreshedAuth,
+            proRoom: proRelayAdapter?.getState() ?? null,
+          };
+        }
+        if (!refreshedAuth.user?.proActive) {
+          return {
+            ok: false,
+            error: "Active Center Console Pro subscription required.",
+            sessionMode,
+            auth: refreshedAuth,
+            proRoom: proRelayAdapter?.getState() ?? null,
+          };
+        }
+
+        hub.disconnectAllPlayers();
+        sessionMode = "pro";
+        proRelayAdapter?.setActiveGame(catalog.activeGameId);
+        proRelayAdapter?.connect(token);
+        sendProStateToRenderer(proRelayAdapter!.getState());
+        return {
+          ok: true,
+          sessionMode,
+          auth: refreshedAuth,
+          proRoom: proRelayAdapter?.getState() ?? null,
+        };
+      }
+
+      proRelayAdapter?.disconnect();
+      hub.disconnectAllPlayers();
+      sessionMode = "lan";
+      sendProStateToRenderer(proRelayAdapter!.getState());
+      return {
+        ok: true,
+        sessionMode,
+        auth: proAuthManager.getState(),
+        proRoom: proRelayAdapter?.getState() ?? null,
+      };
+    } finally {
+      sessionModeSwitchInFlight = false;
+    }
+  });
+
+  ipcMain.handle("desktop:pro-sign-in", async () => {
+    const result = await proAuthManager.signInWithGoogle(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.focus();
+      }
+    });
+    if (proRelayAdapter) {
+      sendProStateToRenderer(proRelayAdapter.getState());
+    }
+    return {
+      ...result,
+      sessionMode,
+      proRoom: proRelayAdapter?.getState() ?? null,
+    };
+  });
+
+  ipcMain.handle("desktop:pro-sign-out", () => {
+    if (sessionMode === "pro") {
+      proRelayAdapter?.disconnect();
+      hub.disconnectAllPlayers();
+      sessionMode = "lan";
+    }
+    const authState = proAuthManager.signOut();
+    if (proRelayAdapter) {
+      sendProStateToRenderer(proRelayAdapter.getState());
+    }
+    return {
+      ok: true,
+      sessionMode,
+      auth: authState,
+      proRoom: proRelayAdapter?.getState() ?? null,
+    };
+  });
+
+  ipcMain.handle("desktop:open-pro-page", async () => {
+    await shell.openExternal(`${WEB_APP_BASE_URL.replace(/\/+$/, "")}/pro`);
+    return { ok: true };
+  });
 
   ipcMain.handle("desktop:ping-controllers", async () => {
     const results = await hub.pingAllControllers();
@@ -699,6 +916,7 @@ if (!hasSingleInstanceLock) {
 }
 
 app.on("before-quit", () => {
+  proRelayAdapter?.disconnect();
   applyKeepDisplayAwake(false);
 });
 

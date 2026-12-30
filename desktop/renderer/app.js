@@ -15,6 +15,15 @@ const lanPortInput = document.getElementById("setting-lan-port");
 const saveLanPortButton = document.getElementById("save-lan-port-button");
 const bugButton = document.getElementById("bug-button");
 const tipJarButton = document.getElementById("tip-jar-button");
+const modeLanButton = document.getElementById("mode-lan-button");
+const modeProButton = document.getElementById("mode-pro-button");
+const proAccountSummary = document.getElementById("pro-account-summary");
+const proSignInButton = document.getElementById("pro-signin-button");
+const proUpgradeButton = document.getElementById("pro-upgrade-button");
+const proSignOutButton = document.getElementById("pro-signout-button");
+const proRoomCodeBox = document.getElementById("pro-room-code-box");
+const proRoomCodeValue = document.getElementById("pro-room-code-value");
+const proStatusNote = document.getElementById("pro-status-note");
 const joinHeading = document.getElementById("join-heading");
 const qrContainer = document.getElementById("qr-container");
 const joinUrlElement = document.getElementById("join-url");
@@ -75,8 +84,78 @@ function getHighestMeasuredLatency() {
   return highest;
 }
 
+function renderProAccountControls() {
+  const mode = state?.sessionMode === "pro" ? "pro" : "lan";
+  modeLanButton.classList.toggle("active", mode === "lan");
+  modeProButton.classList.toggle("active", mode === "pro");
+
+  const auth = state?.auth;
+  if (!auth?.signedIn || !auth.user) {
+    proAccountSummary.textContent = "Sign in to host remote Pro rooms.";
+    proSignInButton.hidden = false;
+    proUpgradeButton.hidden = true;
+    proSignOutButton.hidden = true;
+    return;
+  }
+
+  const label = auth.user.displayName || auth.user.email || "Signed in";
+  const badge = auth.user.proActive
+    ? auth.user.proOverride
+      ? "Pro · Beta"
+      : "Pro Active"
+    : "Free";
+  proAccountSummary.textContent = `${label} (${badge})`;
+  proSignInButton.hidden = true;
+  proUpgradeButton.hidden = Boolean(auth.user.proActive);
+  proSignOutButton.hidden = Boolean(auth.isDevToken);
+}
+
 function renderJoinPanel() {
   if (!state) return;
+  renderProAccountControls();
+
+  if (state.sessionMode === "pro") {
+    const proRoom = state.proRoom;
+    if (portFallbackNoticeElement) {
+      portFallbackNoticeElement.hidden = true;
+    }
+    joinHeading.textContent = "Join Pro Room";
+    if (proRoom?.roomCode) {
+      proRoomCodeBox.hidden = false;
+      proRoomCodeValue.textContent = proRoom.roomCode;
+      qrContainer.innerHTML = proRoom.qrCodeSvg ?? "";
+      joinUrlElement.textContent = "centerconsole.games/play";
+    } else {
+      proRoomCodeBox.hidden = true;
+      const statusHeadline = proRoom?.reconnecting
+        ? "Reconnecting…"
+        : "Starting Pro Room…";
+      const statusDetail = proRoom?.reconnecting
+        ? "Restoring your room code"
+        : "Connecting to cloud relay";
+      qrContainer.innerHTML = `
+        <div class="pro-connecting-state" role="status" aria-live="polite">
+          <div class="pro-spinner" aria-hidden="true"></div>
+          <div class="pro-connecting-title">${statusHeadline}</div>
+          <div class="pro-connecting-detail">${statusDetail}</div>
+        </div>
+      `;
+      joinUrlElement.textContent = "centerconsole.games/play";
+    }
+
+    if (proRoom?.error) {
+      proStatusNote.textContent = proRoom.error;
+      proStatusNote.hidden = false;
+    } else {
+      proStatusNote.hidden = true;
+      proStatusNote.textContent = "";
+    }
+    return;
+  }
+
+  proRoomCodeBox.hidden = true;
+  proStatusNote.hidden = true;
+  proStatusNote.textContent = "";
   joinHeading.textContent = "Scan to Join (LAN)";
   qrContainer.innerHTML = state.lanQrCodeSvg ?? "";
   joinUrlElement.textContent = state.lanJoinUrl ?? "";
@@ -265,8 +344,9 @@ function buildActiveJoinContext() {
       qrCodeDataUrl: activeGameMeta?.qrCodeDataUrl ?? undefined,
     };
   }
-  const joinUrl = state.lanJoinUrl;
-  const svgMarkup = state.lanQrCodeSvg;
+  const isPro = state.sessionMode === "pro";
+  const joinUrl = isPro ? state.proRoom?.joinUrl : state.lanJoinUrl;
+  const svgMarkup = isPro ? state.proRoom?.qrCodeSvg : state.lanQrCodeSvg;
   const qrCodeDataUrl = svgMarkup
     ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`
     : (activeGameMeta?.qrCodeDataUrl ?? undefined);
@@ -484,7 +564,7 @@ function openDesktopBugDialog(defaultRole = "console") {
       version: game.version,
     })),
     appVersion: state?.appVersion,
-    mode: "lan",
+    mode: state?.sessionMode === "pro" ? "pro" : "lan",
     onSubmit: async (payload) => {
       const result = await desktop.submitBugReport(payload);
       showToast(
@@ -554,6 +634,103 @@ bugButton.addEventListener("click", () => {
 tipJarButton.addEventListener("click", () => {
   setMenuOpen(false);
   void desktop.openTipJar();
+});
+
+let switchingSessionMode = false;
+
+modeLanButton.addEventListener("click", async () => {
+  if (switchingSessionMode) return;
+  switchingSessionMode = true;
+  modeLanButton.disabled = true;
+  modeProButton.disabled = true;
+  try {
+    setMenuOpen(false);
+    const result = await desktop.setSessionMode("lan");
+    if (state && result) {
+      state.sessionMode = result.sessionMode;
+      state.auth = result.auth;
+      state.proRoom = result.proRoom;
+      renderJoinPanel();
+      postContextToGameFrame();
+      if (!result.busy) {
+        showToast("Switched to Local Wi-Fi (Free) mode.");
+      }
+    }
+  } finally {
+    switchingSessionMode = false;
+    modeLanButton.disabled = false;
+    modeProButton.disabled = false;
+  }
+});
+
+modeProButton.addEventListener("click", async () => {
+  if (switchingSessionMode) return;
+  switchingSessionMode = true;
+  modeLanButton.disabled = true;
+  modeProButton.disabled = true;
+  modeProButton.textContent = "Connecting…";
+  try {
+    const result = await desktop.setSessionMode("pro");
+    if (state && result) {
+      state.sessionMode = result.sessionMode;
+      state.auth = result.auth;
+      state.proRoom = result.proRoom;
+      renderJoinPanel();
+      postContextToGameFrame();
+    }
+    if (!result?.ok) {
+      showToast(result?.error || "Could not start Pro Mode.");
+    } else if (!result.busy) {
+      setMenuOpen(false);
+      showToast("Connecting to Pro Mode relay…");
+    }
+  } finally {
+    switchingSessionMode = false;
+    modeLanButton.disabled = false;
+    modeProButton.disabled = false;
+    modeProButton.textContent = "Remote (Pro)";
+  }
+});
+
+proSignInButton.addEventListener("click", async () => {
+  setMenuOpen(false);
+  showToast("Opening Google Sign-In in your browser…");
+  const result = await desktop.signInWithGoogle();
+  if (state && result?.state) {
+    state.auth = result.state;
+    renderJoinPanel();
+  }
+  if (result?.ok) {
+    showToast("Signed in with Google!");
+  } else if (result?.error) {
+    showToast(result.error);
+  }
+});
+
+proUpgradeButton.addEventListener("click", () => {
+  setMenuOpen(false);
+  void desktop.openProPage();
+});
+
+proSignOutButton.addEventListener("click", async () => {
+  setMenuOpen(false);
+  const result = await desktop.signOutPro();
+  if (state && result) {
+    state.sessionMode = result.sessionMode;
+    state.auth = result.auth;
+    state.proRoom = result.proRoom;
+    renderJoinPanel();
+    showToast("Signed out.");
+  }
+});
+
+desktop.onProStateChanged((payload) => {
+  if (!state || !payload) return;
+  state.sessionMode = payload.sessionMode ?? state.sessionMode;
+  state.auth = payload.auth ?? state.auth;
+  state.proRoom = payload.proRoom ?? state.proRoom;
+  renderJoinPanel();
+  postContextToGameFrame();
 });
 
 pingButton.addEventListener("click", async () => {
