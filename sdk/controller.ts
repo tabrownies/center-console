@@ -39,6 +39,12 @@ const RELOAD_HANDSHAKE_TIMEOUT_MILLISECONDS = 220;
 const NORMAL_CLOSE_CODE = 1000;
 
 function getOrCreatePlayerId(): string {
+  if (typeof document !== "undefined") {
+    const bridgedPlayerId = document.documentElement?.dataset?.ccPlayerId?.trim();
+    if (bridgedPlayerId) {
+      return bridgedPlayerId.slice(0, 64);
+    }
+  }
   if (typeof location !== "undefined") {
     try {
       const simulatedPlayerId = new URLSearchParams(location.search).get(
@@ -483,6 +489,7 @@ export function createControllerClient<
   };
 
   const checkGameContext = (serverGameId: string | null) => {
+    if (bridgeMode) return;
     if (loadedGameId === undefined) {
       // A game controller page opened while the server is back on the Launcher
       if (serverGameId === null) {
@@ -828,6 +835,7 @@ export function createControllerClient<
   }
   if (typeof window !== "undefined") {
     window.addEventListener("pageshow", (event) => {
+      if (bridgeMode) return;
       if (event.persisted) {
         triggerReload();
       }

@@ -300,3 +300,68 @@ test("SessionHub setQueuePolicy locked reserves disconnected seats and open prom
   assert.equal(playerFourUpdated.queued, true);
   assert.equal(playerFourUpdated.position, 1);
 });
+
+test("SessionHub controller_ready resyncs player state without dropping connection and disconnectAllPlayers clears session", () => {
+  let activeGameId: string | null = "blufftionary";
+  const hub = new SessionHub({
+    disconnectGraceMilliseconds: 5_000,
+    isLauncherLobbyActive: () => activeGameId === null,
+    getCurrentGameContext: () => activeGameId,
+    getCurrentGameMaximumPlayers: () => 8,
+  });
+
+  const consoleMock = createMockConnection();
+  hub.connectConsole(consoleMock.connection);
+
+  const playerMock = createMockConnection();
+  hub.connectPlayer("p_remote", playerMock.connection);
+  hub.handlePlayerMessage(
+    "p_remote",
+    { kind: "set_name", name: "Alice" },
+    playerMock.connection
+  );
+
+  playerMock.sent.length = 0;
+  consoleMock.sent.length = 0;
+
+  // Simulate Pro controller shell swapping iframes without closing WebSocket
+  hub.handlePlayerMessage(
+    "p_remote",
+    { kind: "controller_ready" },
+    playerMock.connection
+  );
+
+  const sentKinds = playerMock.sent.map(
+    (entry) => (entry as { kind?: string }).kind
+  );
+  assert.ok(sentKinds.includes("game_context"));
+  assert.ok(sentKinds.includes("player_profile"));
+  assert.ok(sentKinds.includes("console_status"));
+  assert.ok(sentKinds.includes("queue_status"));
+  assert.ok(sentKinds.includes("main_controller"));
+
+  const consoleReconnect = consoleMock.sent.find(
+    (entry) =>
+      (entry as { kind?: string; playerId?: string }).kind ===
+        "player_reconnect" &&
+      (entry as { playerId?: string }).playerId === "p_remote"
+  );
+  assert.ok(
+    consoleReconnect,
+    "controller_ready should trigger player_reconnect so console replays state sync"
+  );
+
+  // Switching transport mode disconnects all players cleanly
+  consoleMock.sent.length = 0;
+  hub.disconnectAllPlayers();
+  assert.equal(playerMock.connection.isOpen(), false);
+  assert.equal(hub.getMainControllerPlayerId(), null);
+  assert.ok(
+    consoleMock.sent.some(
+      (entry) =>
+        (entry as { kind?: string; playerId?: string }).kind ===
+          "player_leave" &&
+        (entry as { playerId?: string }).playerId === "p_remote"
+    )
+  );
+});

@@ -98,6 +98,7 @@ export type PlayerToHostMessage =
   | { kind: "set_name"; name: string }
   | { kind: "game_message"; payload: unknown }
   | { kind: "ping" }
+  | { kind: "controller_ready" }
   | { kind: "latency_pong"; pingId: string; sentAtMilliseconds: number }
   | { kind: "return_to_launcher" }
   | { kind: "main_controller_message"; payload: unknown }

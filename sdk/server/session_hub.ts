@@ -548,6 +548,10 @@ export class SessionHub {
       });
       return;
     }
+    if (message.kind === "controller_ready") {
+      this.resyncPlayer(playerId, connection);
+      return;
+    }
     if (message.kind === "latency_pong") {
       const pending = this.pendingLatencyPings.get(message.pingId);
       if (pending && pending.expectedPlayerIds.has(playerId)) {
@@ -624,6 +628,82 @@ export class SessionHub {
         payload: message.payload,
       });
     }
+  }
+
+  resyncPlayer(
+    playerId: string,
+    connection: ClientConnection | undefined = this.players.get(playerId)
+  ): void {
+    if (!connection) return;
+    this.sendPlayerMessage(connection, {
+      kind: "game_context",
+      activeGameId: this.getCurrentGameContext(),
+    });
+    this.sendPlayerProfile(playerId, connection);
+    this.sendPlayerMessage(connection, {
+      kind: "console_status",
+      connected: this.consoleConnection !== null,
+    });
+
+    if (this.isPlayerQueued(playerId)) {
+      const queueIndex = this.queuedPlayerIds.indexOf(playerId);
+      this.sendPlayerMessage(connection, {
+        kind: "queue_status",
+        queued: true,
+        position: queueIndex + 1,
+        totalQueued: this.queuedPlayerIds.length,
+        maximumPlayers: this.getPositiveMaximumPlayers() ?? undefined,
+      });
+      this.sendPlayerMessage(connection, {
+        kind: "main_controller",
+        isMainController: false,
+      });
+      return;
+    }
+
+    this.sendPlayerMessage(connection, {
+      kind: "queue_status",
+      queued: false,
+    });
+    this.sendPlayerMessage(connection, {
+      kind: "main_controller",
+      isMainController: playerId === this.mainControllerPlayerId,
+    });
+
+    if (this.isLauncherLobbyActive()) {
+      this.broadcastLauncherRoster();
+    } else if (this.activePlayers.has(playerId)) {
+      this.sendConsoleMessage({ kind: "player_reconnect", playerId });
+    }
+  }
+
+  disconnectAllPlayers(): void {
+    for (const timer of this.disconnectTimers.values()) {
+      clearTimeout(timer);
+    }
+    this.disconnectTimers.clear();
+
+    const activePlayerIds = Array.from(this.activePlayers);
+    const connections = Array.from(this.players.values());
+    this.players.clear();
+    this.activePlayers.clear();
+    this.queuedPlayerIds.length = 0;
+    this.reservedDisconnectedPlayerIds.clear();
+
+    for (const connection of connections) {
+      try {
+        connection.close();
+      } catch {
+        // ignore
+      }
+    }
+
+    for (const playerId of activePlayerIds) {
+      this.sendConsoleMessage({ kind: "player_leave", playerId });
+    }
+
+    this.reconcileMainController();
+    this.broadcastLauncherRoster();
   }
 
   reloadAllPlayers(activeGameId: string | null): void {
