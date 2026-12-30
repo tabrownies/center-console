@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
+import { STRIPE_TIP_JAR_URL } from "../data/site_links";
 ---
 
 <BaseLayout
@@ -65,6 +66,24 @@ import BaseLayout from "../layouts/BaseLayout.astro";
       </div>
     </article>
   </div>
+
+  <article class="panel tip-jar-panel" id="download-tip-panel">
+    <div class="tip-jar-copy">
+      <h2>Buy the dev a pizza for game night 🍕</h2>
+      <p class="muted" id="download-tip-message">
+        Center Console is free forever on local Wi-Fi—no ads, no DRM, no paywalls. If your group has a blast, chip in via Stripe to help fund new games.
+      </p>
+    </div>
+    <a
+      class="cta-button yellow"
+      href={STRIPE_TIP_JAR_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-stripe-tip-link
+    >
+      Buy the Dev a Pizza ↗
+    </a>
+  </article>
 
   <div class="panel download-note">
     <div>

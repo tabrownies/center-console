@@ -14,6 +14,7 @@ const clearCacheButton = document.getElementById("clear-cache-button");
 const lanPortInput = document.getElementById("setting-lan-port");
 const saveLanPortButton = document.getElementById("save-lan-port-button");
 const bugButton = document.getElementById("bug-button");
+const tipJarButton = document.getElementById("tip-jar-button");
 const joinHeading = document.getElementById("join-heading");
 const qrContainer = document.getElementById("qr-container");
 const joinUrlElement = document.getElementById("join-url");
@@ -539,6 +540,11 @@ saveLanPortButton.addEventListener("click", async () => {
 bugButton.addEventListener("click", () => {
   setMenuOpen(false);
   openDesktopBugDialog("console");
+});
+
+tipJarButton.addEventListener("click", () => {
+  setMenuOpen(false);
+  void desktop.openTipJar();
 });
 
 pingButton.addEventListener("click", async () => {

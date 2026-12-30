@@ -35,6 +35,9 @@ const API_BASE_URL =
   process.env.CENTERCONSOLE_API_URL ?? "https://api.centerconsole.games";
 const WEB_APP_BASE_URL =
   process.env.CENTERCONSOLE_WEB_URL ?? "https://centerconsole.games";
+const STRIPE_TIP_JAR_URL =
+  process.env.CENTERCONSOLE_TIP_JAR_URL ??
+  "https://donate.stripe.com/8x2fZhdPRdns7CA5XnfAc00";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 const desktopRootDirectory = path.resolve(currentDirectory, "..");
@@ -444,6 +447,11 @@ async function bootstrapApplication(): Promise<void> {
     return { ok: true };
   });
 
+  ipcMain.handle("desktop:open-tip-jar", async () => {
+    await shell.openExternal(STRIPE_TIP_JAR_URL);
+    return { ok: true };
+  });
+
   ipcMain.handle(
     "desktop:game-storage-request",
     (
@@ -521,6 +529,12 @@ async function bootstrapApplication(): Promise<void> {
             label: "About Center Console",
             click: () => {
               void shell.openExternal(WEB_APP_BASE_URL);
+            },
+          },
+          {
+            label: "Buy the Dev a Pizza 🍕",
+            click: () => {
+              void shell.openExternal(STRIPE_TIP_JAR_URL);
             },
           },
           { type: "separator" },

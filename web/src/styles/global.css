@@ -380,6 +380,28 @@ main {
   margin-bottom: 6px;
 }
 
+.tip-jar-panel {
+  background: #fff3c4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.tip-jar-copy {
+  flex: 1 1 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tip-jar-copy h2 {
+  font-size: 1.28rem;
+  font-weight: 900;
+  letter-spacing: -0.015em;
+}
+
 .waitlist-panel {
   background: #fff3c4;
   padding: 28px 30px;

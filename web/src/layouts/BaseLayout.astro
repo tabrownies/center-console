@@ -1,6 +1,7 @@
 ---
 import { getCollection } from "astro:content";
 import DownloadWaitlistModal from "../components/DownloadWaitlistModal.astro";
+import { STRIPE_TIP_JAR_URL } from "../data/site_links";
 import "../styles/global.css";
 
 interface Props {
@@ -110,6 +111,14 @@ const bugReporterGames = allGames.map((gameEntry) => ({
       <span>Center Console — Free forever on LAN.</span>
       <div class="footer-right">
         <div class="footer-nav">
+          <a
+            href={STRIPE_TIP_JAR_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-stripe-tip-link
+          >
+            Buy the Dev a Pizza
+          </a>
           <a href="/privacy">Privacy Policy</a>
           <a href="/terms">Terms of Service</a>
         </div>

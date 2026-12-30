@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld("centerConsoleDesktop", {
   updateSettings: (partialSettings: unknown) =>
     ipcRenderer.invoke("desktop:update-settings", partialSettings),
   clearCache: () => ipcRenderer.invoke("desktop:clear-cache"),
+  openTipJar: () => ipcRenderer.invoke("desktop:open-tip-jar"),
   gameStorageRequest: (request: {
     gameId: string;
     operation: "get" | "set" | "delete" | "list";
