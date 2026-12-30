@@ -140,10 +140,10 @@ fn generate_unique_room_code(existing_rooms: &HashMap<String, RoomState>) -> Str
     }
 }
 
-fn verify_host_token(state: &RelayState, token: Option<&str>) -> Result<String, &'static str> {
+fn verify_host_token(state: &RelayState, token: Option<&str>) -> Result<String, String> {
     let token_value = token.unwrap_or("").trim();
     if token_value.is_empty() {
-        return Err("Missing Pro session token");
+        return Err("Missing Pro session token".to_string());
     }
 
     if state.allow_dev_tokens {
@@ -159,7 +159,7 @@ fn verify_host_token(state: &RelayState, token: Option<&str>) -> Result<String, 
     }
 
     if state.jwt_secret.is_empty() {
-        return Err("Relay JWT secret is not configured");
+        return Err("Relay JWT secret is not configured".to_string());
     }
 
     let decoded = decode::<ProTokenClaims>(
@@ -167,7 +167,7 @@ fn verify_host_token(state: &RelayState, token: Option<&str>) -> Result<String, 
         &DecodingKey::from_secret(state.jwt_secret.as_bytes()),
         &Validation::default(),
     )
-    .map_err(|_| "Invalid or expired Pro session token")?;
+    .map_err(|error| format!("Invalid or expired Pro session token ({:?})", error.kind()))?;
 
     let now_seconds = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -175,10 +175,10 @@ fn verify_host_token(state: &RelayState, token: Option<&str>) -> Result<String, 
         .as_secs() as usize;
 
     if decoded.claims.exp <= now_seconds {
-        return Err("Pro session token expired");
+        return Err("Pro session token expired".to_string());
     }
     if !decoded.claims.pro_active {
-        return Err("Active Pro subscription required");
+        return Err("Active Pro subscription required".to_string());
     }
 
     Ok(decoded.claims.sub)
@@ -700,7 +700,10 @@ async fn main() {
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(8080);
-    let jwt_secret = std::env::var("RELAY_JWT_SECRET").unwrap_or_default();
+    let jwt_secret = std::env::var("RELAY_JWT_SECRET")
+        .unwrap_or_default()
+        .trim()
+        .to_string();
     let allow_dev_tokens = std::env::var("ALLOW_DEV_TOKENS")
         .map(|value| value.eq_ignore_ascii_case("true") || value == "1")
         .unwrap_or(false);

@@ -39,12 +39,12 @@ const API_BASE_URL = (
 const WEB_APP_BASE_URL = (
   process.env.WEB_APP_BASE_URL ?? "https://centerconsole.games"
 ).replace(/\/+$/, "");
-const RELAY_JWT_SECRET = process.env.RELAY_JWT_SECRET ?? "";
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID ?? "";
-const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET ?? "";
-const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY ?? "";
-const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET ?? "";
-const STRIPE_PRO_PRICE_ID = process.env.STRIPE_PRO_PRICE_ID ?? "";
+const RELAY_JWT_SECRET = (process.env.RELAY_JWT_SECRET ?? "").trim();
+const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID ?? "").trim();
+const GOOGLE_CLIENT_SECRET = (process.env.GOOGLE_CLIENT_SECRET ?? "").trim();
+const STRIPE_SECRET_KEY = (process.env.STRIPE_SECRET_KEY ?? "").trim();
+const STRIPE_WEBHOOK_SECRET = (process.env.STRIPE_WEBHOOK_SECRET ?? "").trim();
+const STRIPE_PRO_PRICE_ID = (process.env.STRIPE_PRO_PRICE_ID ?? "").trim();
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAXIMUM_REQUEST_BODY_BYTES = 65_536;
