@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { safeStorage, shell } from "electron";
+import { shell } from "electron";
 
 export interface ProAccountUser {
   userId: string;
@@ -22,8 +22,9 @@ export interface ProAuthState {
 }
 
 interface StoredAuthRecord {
-  encrypted: boolean;
-  payload: string;
+  encrypted?: boolean;
+  token?: string;
+  user?: ProAccountUser | null;
 }
 
 const LOOPBACK_TIMEOUT_MILLISECONDS = 5 * 60 * 1000;
@@ -35,6 +36,7 @@ export class ProAuthManager {
   private token: string | null = null;
   private user: ProAccountUser | null = null;
   private activeLoopbackServer: http.Server | null = null;
+  private cancelPendingSignIn: (() => void) | null = null;
 
   constructor(
     userDataDirectory: string,
@@ -80,16 +82,14 @@ export class ProAuthManager {
       const record = JSON.parse(
         fs.readFileSync(this.storageFilePath, "utf8")
       ) as StoredAuthRecord;
-      const serialized =
-        record.encrypted && safeStorage.isEncryptionAvailable()
-          ? safeStorage.decryptString(Buffer.from(record.payload, "base64"))
-          : record.payload;
-      const parsed = JSON.parse(serialized) as {
-        token?: string;
-        user?: ProAccountUser;
-      };
-      this.token = typeof parsed.token === "string" ? parsed.token : null;
-      this.user = parsed.user ?? null;
+      // Ignore legacy macOS Keychain-encrypted files so we never trigger a Keychain prompt
+      if (record.encrypted) {
+        this.token = null;
+        this.user = null;
+        return;
+      }
+      this.token = typeof record.token === "string" ? record.token : null;
+      this.user = record.user ?? null;
     } catch {
       this.token = null;
       this.user = null;
@@ -104,23 +104,16 @@ export class ProAuthManager {
       }
       return;
     }
-    const serialized = JSON.stringify({ token: this.token, user: this.user });
-    const canEncrypt = safeStorage.isEncryptionAvailable();
-    const record: StoredAuthRecord = canEncrypt
-      ? {
-          encrypted: true,
-          payload: safeStorage.encryptString(serialized).toString("base64"),
-        }
-      : {
-          encrypted: false,
-          payload: serialized,
-        };
-    fs.mkdirSync(path.dirname(this.storageFilePath), { recursive: true });
-    fs.writeFileSync(
-      this.storageFilePath,
-      JSON.stringify(record, null, 2),
-      "utf8"
+    const serialized = JSON.stringify(
+      { token: this.token, user: this.user },
+      null,
+      2
     );
+    fs.mkdirSync(path.dirname(this.storageFilePath), { recursive: true });
+    fs.writeFileSync(this.storageFilePath, serialized, {
+      encoding: "utf8",
+      mode: 0o600,
+    });
   }
 
   async refreshAccount(): Promise<ProAuthState> {
@@ -172,6 +165,11 @@ export class ProAuthManager {
   }
 
   private stopLoopbackServer(): void {
+    if (this.cancelPendingSignIn) {
+      const cancel = this.cancelPendingSignIn;
+      this.cancelPendingSignIn = null;
+      cancel();
+    }
     if (this.activeLoopbackServer) {
       try {
         this.activeLoopbackServer.close();
@@ -205,9 +203,14 @@ export class ProAuthManager {
       }) => {
         if (settled) return;
         settled = true;
+        this.cancelPendingSignIn = null;
         clearTimeout(timeoutTimer);
         this.stopLoopbackServer();
         resolve(result);
+      };
+
+      this.cancelPendingSignIn = () => {
+        finish({ ok: false, state: this.getState() });
       };
 
       const timeoutTimer = setTimeout(() => {
@@ -258,6 +261,7 @@ export class ProAuthManager {
       <h1 style="margin:0 0 8px;font-size:1.5rem;">You're signed in!</h1>
       <p style="margin:0;color:#57534e;font-weight:600;">Return to Center Console—you can close this browser tab.</p>
     </div>
+    <script>history.replaceState(null, "", "/auth/callback");</script>
   </body>
 </html>`);
 

@@ -81,6 +81,7 @@ if (root) {
   let intentionallyLeft = false;
   let reconnectTimer = null;
   let reconnectAttempts = 0;
+  let wakePongTimer = null;
 
   function setStatus(text, tone = "") {
     if (!statusPill) return;
@@ -122,8 +123,9 @@ if (root) {
   }
 
   function injectControllerCsp(html, assetBaseUrl) {
-    const cspMeta = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob: ${assetBaseUrl}; media-src 'self' data: blob: ${assetBaseUrl}; font-src 'self' data:; connect-src 'none';" />`;
-    const baseTag = `<base href="${assetBaseUrl}/" />`;
+    const cleanBase = assetBaseUrl.replace(/\/+$/, "");
+    const cspMeta = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob: ${cleanBase}/; media-src 'self' data: blob: ${cleanBase}/; font-src 'self' data:; connect-src 'none';" />`;
+    const baseTag = `<base href="${cleanBase}/" />`;
     let output = html;
     output = output.replace(
       /<html(\s|>)/i,
@@ -341,6 +343,12 @@ if (root) {
         renderLobby();
       }
       return;
+    } else if (message.kind === "pong") {
+      if (wakePongTimer !== null) {
+        clearTimeout(wakePongTimer);
+        wakePongTimer = null;
+      }
+      return;
     } else if (message.kind === "latency_ping") {
       sendToRelay({
         kind: "latency_pong",
@@ -524,5 +532,33 @@ if (root) {
 
   bugButton?.addEventListener("click", () => {
     void openProBugDialog("controller");
+  });
+
+  // Detect half-open WebSockets after iOS/Android screen lock & wake
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    if (intentionallyLeft || !activeRoomCode) return;
+    if (
+      !socket ||
+      socket.readyState === WebSocket.CLOSED ||
+      socket.readyState === WebSocket.CLOSING
+    ) {
+      connectToRelay();
+      return;
+    }
+    if (socket.readyState === WebSocket.OPEN && wakePongTimer === null) {
+      const checkedSocket = socket;
+      sendToRelay({ kind: "ping" });
+      wakePongTimer = setTimeout(() => {
+        wakePongTimer = null;
+        if (socket === checkedSocket) {
+          try {
+            checkedSocket.close();
+          } catch {
+            // ignore
+          }
+        }
+      }, 2_500);
+    }
   });
 }

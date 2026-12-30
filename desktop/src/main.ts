@@ -506,16 +506,26 @@ async function bootstrapApplication(): Promise<void> {
     };
   };
 
-  ipcMain.handle("desktop:get-bootstrap-state", async () => {
+  ipcMain.handle("desktop:get-bootstrap-state", () => {
     catalog.reload();
-    const authState = await proAuthManager.refreshAccount();
+    const cachedAuthState = proAuthManager.getState();
+
+    // Refresh live Pro status in the background so the lobby renders immediately (even offline)
+    if (cachedAuthState.signedIn) {
+      void proAuthManager.refreshAccount().then(() => {
+        if (proRelayAdapter) {
+          sendProStateToRenderer(proRelayAdapter.getState());
+        }
+      });
+    }
+
     return {
       appVersion: app.getVersion(),
       sessionMode,
       lanJoinUrl,
       lanQrCodeSvg,
       portFallbackNotice,
-      auth: authState,
+      auth: cachedAuthState,
       proRoom: proRelayAdapter?.getState() ?? null,
       games: catalog.getLauncherGameSummaries(),
       settings: desktopSettings,
