@@ -7,6 +7,7 @@ export default defineConfig({
     format: "directory",
   },
   vite: {
+    envDir: "..",
     server: {
       fs: {
         allow: [".."],

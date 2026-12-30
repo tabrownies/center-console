@@ -1,0 +1,101 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { API_BASE_URL } from "../data/site_links";
+---
+
+<BaseLayout
+  title="Center Console Pro — Remote Play From Anywhere"
+  description="Host Center Console party games remotely over Zoom, Discord, or across any network. Only the host needs Pro—friends join free from any phone browser."
+>
+  <section class="panel pro-hero">
+    <span class="pro-eyebrow">Center Console Pro · Open Beta</span>
+    <h1>Play together from anywhere.</h1>
+    <p class="hero-subtitle">
+      Host remote game nights over Zoom, Discord, or FaceTime with a 6-character room code.
+      <strong>Only the host needs Pro</strong>—everyone else joins free from their phone browser.
+    </p>
+  </section>
+
+  <div id="pro-checkout-banner" class="pro-status-banner" hidden></div>
+
+  <section class="pro-tier-grid" aria-label="Center Console Free vs. Center Console Pro">
+    <article class="panel pro-tier-card">
+      <div class="pro-tier-header">
+        <h2>Center Console Free</h2>
+        <span class="players-tag">Free Forever</span>
+      </div>
+      <p class="muted">
+        Everything you need for living-room game nights on the same Wi-Fi network.
+      </p>
+      <ul class="pro-feature-list">
+        <li>All 12 built-in party games included</li>
+        <li>No account, no DRM, works completely offline</li>
+        <li>Instant QR code join for iPhone &amp; Android</li>
+        <li>Unlimited players on your local network</li>
+      </ul>
+      <div class="pro-card-actions">
+        <a class="cta-button cream" href="/download">Download for Free</a>
+      </div>
+    </article>
+
+    <article
+      class="panel pro-tier-card featured"
+      id="pro-account-panel"
+      data-api-base-url={API_BASE_URL}
+    >
+      <div class="pro-tier-header">
+        <h2>Center Console Pro</h2>
+        <span id="pro-status-badge" class="players-tag pro-badge-yellow">
+          Monthly Subscription
+        </span>
+      </div>
+      <p class="muted">
+        For when you aren't all on the same Wi-Fi—host online so friends can join from anywhere on Wi-Fi or cellular data.
+      </p>
+      <ul class="pro-feature-list">
+        <li><strong>Everything in Center Console Free</strong>, plus online remote play</li>
+        <li>6-character room code &amp; shareable QR code</li>
+        <li>Friends join free at <strong>centerconsole.games/play</strong> (no login)</li>
+        <li>Up to 32 remote players per room</li>
+        <li>Seamless game switching without dropping phones</li>
+        <li>Works across restricted campus, hotel, and office Wi-Fi</li>
+      </ul>
+
+      <div id="pro-signed-in-meta" class="pro-account-meta" hidden>
+        <span id="pro-user-summary" class="muted"></span>
+        <span id="pro-period-note" class="muted"></span>
+        <button type="button" id="pro-signout-button" class="pro-inline-link">
+          Sign out
+        </button>
+      </div>
+
+      <p id="pro-account-error" class="pro-error-text" hidden></p>
+
+      <div class="pro-card-actions">
+        <button type="button" id="pro-subscribe-button" class="cta-button">
+          Subscribe to Pro →
+        </button>
+        <button
+          type="button"
+          id="pro-manage-billing-button"
+          class="cta-button yellow"
+          hidden
+        >
+          Manage Subscription
+        </button>
+      </div>
+    </article>
+  </section>
+
+  <section class="panel pro-join-card">
+    <div class="pro-join-copy">
+      <h2>Have a room code?</h2>
+      <p class="muted">
+        <strong>You don't need Center Console Pro to play!</strong> Only the host needs Pro—everyone else joins any remote room for free right from their phone browser.
+      </p>
+    </div>
+    <a class="cta-button yellow" href="/play">Join Room →</a>
+  </section>
+
+  <script src="../scripts/pro_account.js"></script>
+</BaseLayout>

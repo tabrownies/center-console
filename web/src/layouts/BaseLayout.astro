@@ -1,7 +1,7 @@
 ---
 import { getCollection } from "astro:content";
 import DownloadWaitlistModal from "../components/DownloadWaitlistModal.astro";
-import { STRIPE_TIP_JAR_URL } from "../data/site_links";
+import { API_BASE_URL, STRIPE_TIP_JAR_URL } from "../data/site_links";
 import "../styles/global.css";
 
 interface Props {
@@ -24,6 +24,8 @@ const pathname = Astro.url.pathname;
 const isHome = pathname === "/" || pathname === "";
 const isDownload = pathname.startsWith("/download");
 const isCatalog = pathname.startsWith("/games");
+const isPlay = pathname.startsWith("/play");
+const isPro = pathname.startsWith("/pro");
 
 const canonicalAddress = Astro.site
   ? new URL(pathname, Astro.site).toString()
@@ -100,6 +102,75 @@ const bugReporterGames = allGames.map((gameEntry) => ({
         <a class:list={["pill-button", { active: isCatalog }]} href="/games" aria-current={isCatalog ? "page" : undefined}>
           Game Catalog
         </a>
+        <a class:list={["pill-button", { active: isPlay }]} href="/play" aria-current={isPlay ? "page" : undefined}>
+          Join Room
+        </a>
+        <a class:list={["pill-button", { active: isPro }]} href="/pro" aria-current={isPro ? "page" : undefined}>
+          Get Center Console Pro
+        </a>
+
+        <div
+          class="header-account-control"
+          id="header-account-control"
+          data-api-base-url={API_BASE_URL}
+        >
+          <button type="button" id="header-signin-button" class="pill-button">
+            Sign In
+          </button>
+          <button
+            type="button"
+            id="header-account-button"
+            class="pill-button"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            hidden
+          >
+            Account ▾
+          </button>
+
+          <div
+            id="header-account-dropdown"
+            class="header-account-dropdown"
+            role="menu"
+            hidden
+          >
+            <div class="header-account-summary">
+              <strong id="header-account-name">Player</strong>
+              <span id="header-account-email" class="muted"></span>
+              <span id="header-account-plan-badge" class="players-tag">
+                Center Console Free
+              </span>
+            </div>
+            <div class="header-account-actions">
+              <a
+                id="header-upgrade-pro-link"
+                href="/pro"
+                class="pill-button active"
+                role="menuitem"
+              >
+                Upgrade to Pro →
+              </a>
+              <button
+                type="button"
+                id="header-manage-billing-button"
+                class="pill-button active"
+                role="menuitem"
+                hidden
+              >
+                Manage Subscription
+              </button>
+              <button
+                type="button"
+                id="header-signout-button"
+                class="pill-button"
+                role="menuitem"
+              >
+                Sign Out
+              </button>
+            </div>
+            <p id="header-account-error" class="pro-error-text" hidden></p>
+          </div>
+        </div>
       </nav>
     </header>
 
@@ -144,5 +215,6 @@ const bugReporterGames = allGames.map((gameEntry) => ({
       set:html={JSON.stringify(bugReporterGames)}
     />
     <script src="../scripts/site_interactions.js"></script>
+    <script src="../scripts/site_auth.js"></script>
   </body>
 </html>
