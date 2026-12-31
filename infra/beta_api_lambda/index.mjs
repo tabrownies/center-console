@@ -11,27 +11,38 @@ import {
   verifyStripeWebhookSignature,
 } from "./stripe.mjs";
 
-let cachedDynamoDb = null;
-async function getDynamoDb() {
-  if (cachedDynamoDb) return cachedDynamoDb;
-  const [{ DynamoDBClient }, libDynamoDb] = await Promise.all([
-    import("@aws-sdk/client-dynamodb"),
-    import("@aws-sdk/lib-dynamodb"),
-  ]);
-  cachedDynamoDb = {
-    documentClient: libDynamoDb.DynamoDBDocumentClient.from(
-      new DynamoDBClient({})
-    ),
-    GetCommand: libDynamoDb.GetCommand,
-    PutCommand: libDynamoDb.PutCommand,
-    QueryCommand: libDynamoDb.QueryCommand,
-    UpdateCommand: libDynamoDb.UpdateCommand,
-  };
-  return cachedDynamoDb;
+let cachedDynamoDbPromise = null;
+function getDynamoDb() {
+  if (!cachedDynamoDbPromise) {
+    cachedDynamoDbPromise = Promise.all([
+      import("@aws-sdk/client-dynamodb"),
+      import("@aws-sdk/lib-dynamodb"),
+    ])
+      .then(([{ DynamoDBClient }, libDynamoDb]) => ({
+        documentClient: libDynamoDb.DynamoDBDocumentClient.from(
+          new DynamoDBClient({})
+        ),
+        GetCommand: libDynamoDb.GetCommand,
+        PutCommand: libDynamoDb.PutCommand,
+        QueryCommand: libDynamoDb.QueryCommand,
+        UpdateCommand: libDynamoDb.UpdateCommand,
+      }))
+      .catch((error) => {
+        cachedDynamoDbPromise = null;
+        throw error;
+      });
+  }
+  return cachedDynamoDbPromise;
 }
 const BUGS_TABLE_NAME = process.env.BUGS_TABLE ?? "";
 const WAITLIST_TABLE_NAME = process.env.WAITLIST_TABLE ?? "";
 const USERS_TABLE_NAME = process.env.USERS_TABLE ?? "";
+
+// Preload DynamoDB SDK during Lambda's CPU-boosted INIT phase when tables are configured,
+// while keeping local dev/tests dependency-free when table env vars are unset.
+if (USERS_TABLE_NAME || BUGS_TABLE_NAME || WAITLIST_TABLE_NAME) {
+  await getDynamoDb();
+}
 const BUG_WEBHOOK_URL = process.env.BUG_WEBHOOK_URL ?? "";
 const API_BASE_URL = (
   process.env.API_BASE_URL ?? "https://api.centerconsole.games"
@@ -49,6 +60,7 @@ const STRIPE_PRO_PRICE_ID = (process.env.STRIPE_PRO_PRICE_ID ?? "").trim();
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAXIMUM_REQUEST_BODY_BYTES = 65_536;
 const WEBHOOK_TIMEOUT_MILLISECONDS = 4_000;
+const GOOGLE_OAUTH_TIMEOUT_MILLISECONDS = 8_000;
 const MAXIMUM_DIAGNOSTIC_ERRORS = 20;
 const MAXIMUM_DIAGNOSTIC_ERROR_LENGTH = 300;
 const OAUTH_STATE_TTL_SECONDS = 600;
@@ -333,6 +345,7 @@ async function handleGoogleAuthCallback(queryParameters) {
       redirect_uri: `${API_BASE_URL}/auth/google/callback`,
       grant_type: "authorization_code",
     }),
+    signal: AbortSignal.timeout(GOOGLE_OAUTH_TIMEOUT_MILLISECONDS),
   });
 
   if (!tokenResponse.ok) {
@@ -347,6 +360,7 @@ async function handleGoogleAuthCallback(queryParameters) {
     "https://www.googleapis.com/oauth2/v3/userinfo",
     {
       headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      signal: AbortSignal.timeout(GOOGLE_OAUTH_TIMEOUT_MILLISECONDS),
     }
   );
   if (!profileResponse.ok) {

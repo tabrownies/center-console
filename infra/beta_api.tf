@@ -108,8 +108,8 @@ resource "aws_lambda_function" "beta_api" {
   runtime          = "nodejs20.x"
   filename         = data.archive_file.beta_api_lambda.output_path
   source_code_hash = data.archive_file.beta_api_lambda.output_base64sha256
-  memory_size      = 128
-  timeout          = 10
+  memory_size      = 512
+  timeout          = 20
 
   environment {
     variables = {

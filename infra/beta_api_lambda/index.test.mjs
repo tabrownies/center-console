@@ -78,3 +78,86 @@ test("buildDesktopLoopbackCallbackUrl strictly enforces loopback port and nonce"
   assert.throws(() => buildDesktopLoopbackCallbackUrl(80, "tok", "nonce_abcdef12"));
   assert.throws(() => buildDesktopLoopbackCallbackUrl(54321, "tok", "bad"));
 });
+
+test("handler completes desktop Google OAuth start and callback flow end-to-end", async () => {
+  const secret = "test-google-oauth-secret";
+  process.env.RELAY_JWT_SECRET = secret;
+  process.env.GOOGLE_CLIENT_ID = "test-google-client-id";
+  process.env.GOOGLE_CLIENT_SECRET = "test-google-client-secret";
+  process.env.API_BASE_URL = "https://api.centerconsole.games";
+  delete process.env.USERS_TABLE;
+  delete process.env.BUGS_TABLE;
+  delete process.env.WAITLIST_TABLE;
+
+  const { handler } = await import(`./index.mjs?test=${Date.now()}`);
+
+  const healthResponse = await handler({
+    rawPath: "/health",
+    requestContext: { http: { method: "GET" } },
+  });
+  assert.equal(healthResponse.statusCode, 200);
+
+  const expectedNonce = "nonce_desktop_12345678";
+  const startResponse = await handler({
+    rawPath: "/auth/google/start",
+    queryStringParameters: {
+      client: "desktop",
+      port: "54321",
+      nonce: expectedNonce,
+    },
+    requestContext: { http: { method: "GET" } },
+  });
+  assert.equal(startResponse.statusCode, 302);
+  const googleRedirectUrl = new URL(startResponse.headers.Location);
+  assert.equal(googleRedirectUrl.origin, "https://accounts.google.com");
+  const signedState = googleRedirectUrl.searchParams.get("state");
+  assert.ok(signedState);
+
+  const originalFetch = globalThis.fetch;
+  const seenFetchSignals = [];
+  globalThis.fetch = async (url, options) => {
+    seenFetchSignals.push(Boolean(options?.signal));
+    if (String(url) === "https://oauth2.googleapis.com/token") {
+      return new Response(JSON.stringify({ access_token: "mock-access-token" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (String(url) === "https://www.googleapis.com/oauth2/v3/userinfo") {
+      return new Response(
+        JSON.stringify({
+          sub: "100200300",
+          email: "Player@Example.com",
+          name: "Test Player",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    throw new Error(`Unexpected fetch URL: ${url}`);
+  };
+
+  try {
+    const callbackResponse = await handler({
+      rawPath: "/auth/google/callback",
+      queryStringParameters: {
+        code: "mock-auth-code",
+        state: signedState,
+      },
+      requestContext: { http: { method: "GET" } },
+    });
+    assert.equal(callbackResponse.statusCode, 302);
+    const loopbackUrl = new URL(callbackResponse.headers.Location);
+    assert.equal(loopbackUrl.origin, "http://127.0.0.1:54321");
+    assert.equal(loopbackUrl.pathname, "/auth/callback");
+    assert.equal(loopbackUrl.searchParams.get("nonce"), expectedNonce);
+
+    const sessionToken = loopbackUrl.searchParams.get("token");
+    const claims = verifyJwt(sessionToken, secret);
+    assert.equal(claims?.sub, "google_100200300");
+    assert.equal(claims?.email, "player@example.com");
+    assert.equal(claims?.displayName, "Test Player");
+    assert.deepEqual(seenFetchSignals, [true, true]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
