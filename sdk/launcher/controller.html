@@ -120,55 +120,6 @@
         display: flex;
       }
 
-      .launcher-games-list {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        width: 100%;
-        max-height: 240px;
-        overflow-y: auto;
-        padding-right: 2px;
-      }
-
-      .launcher-game-button {
-        width: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        padding: 10px 12px;
-        border-radius: 12px;
-        border: 2.5px solid #18181b;
-        box-shadow: 2.5px 2.5px 0 #18181b;
-        background: #f5efe2;
-        color: #18181b;
-        font-size: 0.92rem;
-        font-weight: 900;
-        text-align: left;
-      }
-
-      .launcher-game-left {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        min-width: 0;
-      }
-
-      .launcher-game-dot {
-        width: 12px;
-        height: 12px;
-        border-radius: 999px;
-        border: 2px solid #18181b;
-        flex-shrink: 0;
-      }
-
-      .launcher-game-players {
-        font-size: 0.74rem;
-        font-weight: 800;
-        color: #57534e;
-        flex-shrink: 0;
-      }
-
       .view {
         display: none;
         flex: 1;
@@ -379,6 +330,7 @@
 
     <script type="module">
       import { createControllerClient } from "/sdk/controller.js";
+      import { renderLauncherGamePicker } from "/sdk/controller/components/launcher_game_picker.js";
       import { escapeHtml } from "/sdk/tools/html.js";
       import { openBugReportModal } from "/sdk/tools/bug_reporter.js";
 
@@ -436,24 +388,13 @@
           launcherGamesListElement.innerHTML = "";
           return;
         }
-        launcherGamesListElement.innerHTML = "";
-        for (const game of availableLauncherGames) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "launcher-game-button";
-          const accent = game.launcher?.accent || "#38bdf8";
-          button.innerHTML = `
-            <span class="launcher-game-left">
-              <span class="launcher-game-dot" style="background:${escapeHtml(accent)};"></span>
-              <span>${escapeHtml(game.name)}</span>
-            </span>
-            <span class="launcher-game-players">${game.minimumPlayers}–${game.maximumPlayers}p</span>
-          `;
-          button.addEventListener("click", () => {
-            controller.selectLauncherGame(game.id);
-          });
-          launcherGamesListElement.appendChild(button);
-        }
+        renderLauncherGamePicker({
+          container: launcherGamesListElement,
+          games: availableLauncherGames,
+          onSelectGame: (gameId) => {
+            controller.selectLauncherGame(gameId);
+          },
+        });
       }
 
         for (const getStorage of [() => localStorage, () => sessionStorage]) {

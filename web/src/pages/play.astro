@@ -228,18 +228,54 @@ import {
         font-weight: 800;
       }
 
+      .lobby-card {
+        align-items: center;
+        text-align: center;
+        padding: 24px 20px;
+      }
+
+      .lobby-header-row {
+        width: 100%;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .roster-divider {
+        width: 100%;
+        border-top: 2px solid #e5dccb;
+        padding-top: 14px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .roster-label {
+        font-size: 0.76rem;
+        font-weight: 900;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #57534e;
+      }
+
       .roster-pills {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
+        justify-content: center;
       }
 
       .roster-pill {
-        padding: 5px 11px;
+        padding: 5px 13px;
         border-radius: 999px;
-        border: 2px solid #18181b;
-        background: #f5efe2;
-        font-size: 0.84rem;
+        border: 2.5px solid #18181b;
+        box-shadow: 2px 2px 0 #18181b;
+        background: #fff3c4;
+        color: #18181b;
+        font-size: 0.88rem;
         font-weight: 800;
       }
 
@@ -248,61 +284,23 @@ import {
       }
 
       .lobby-games-section {
+        width: 100%;
         border-top: 2px solid #e5dccb;
         padding-top: 14px;
         display: flex;
         flex-direction: column;
-        gap: 10px;
-      }
-
-      .lobby-games-list {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 10px;
-      }
-
-      .lobby-game-button {
-        display: flex;
-        justify-content: space-between;
         align-items: center;
         gap: 10px;
-        width: 100%;
-        text-align: left;
-        padding: 12px 14px;
-        border-radius: 14px;
-        border: 2.5px solid #18181b;
-        box-shadow: 3px 3px 0 #18181b;
-        background: #fffdf7;
-        cursor: pointer;
-        font-family: inherit;
-      }
-
-      .lobby-game-button:active {
-        transform: translate(2px, 2px);
-        box-shadow: 1px 1px 0 #18181b;
-      }
-
-      .lobby-game-title {
-        font-size: 1rem;
-        font-weight: 900;
-        color: #18181b;
-      }
-
-      .lobby-game-meta {
-        font-size: 0.78rem;
-        font-weight: 800;
-        color: #57534e;
       }
 
       .leave-button {
-        align-self: flex-start;
-        padding: 7px 14px;
-        border-radius: 999px;
+        padding: 8px 16px;
+        border-radius: 12px;
         border: 2.5px solid #18181b;
-        box-shadow: 2px 2px 0 #18181b;
+        box-shadow: 2.5px 2.5px 0 #18181b;
         background: #f5efe2;
         color: #18181b;
-        font-size: 0.84rem;
+        font-size: 0.85rem;
         font-weight: 900;
         cursor: pointer;
       }
@@ -446,32 +444,29 @@ import {
           ← Back to Home
         </a>
 
-        <section id="lobby-card" class="play-card" hidden>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-            <h2 id="lobby-heading">In Lobby</h2>
+        <section id="lobby-card" class="play-card lobby-card" hidden>
+          <div class="lobby-header-row">
+            <h2 id="lobby-heading">You're In!</h2>
             <span id="lobby-room-code-pill" class="status-pill"></span>
           </div>
           <p id="lobby-subtitle" class="muted">
-            Waiting for the host to pick a game…
+            Look at the TV to choose a game. Your phone switches automatically
+            when a game starts.
           </p>
 
-          <div>
-            <div style="font-size:0.78rem;font-weight:900;text-transform:uppercase;letter-spacing:0.05em;color:#57534e;margin-bottom:8px;">
-              Players in Room
-            </div>
+          <button type="button" id="leave-room-button" class="leave-button">
+            Leave Room
+          </button>
+
+          <div class="roster-divider">
+            <div class="roster-label">Players in Room</div>
             <div id="lobby-roster" class="roster-pills"></div>
           </div>
 
           <div id="lobby-games-section" class="lobby-games-section" hidden>
-            <div style="font-size:0.82rem;font-weight:900;text-transform:uppercase;letter-spacing:0.05em;color:#18181b;">
-              You're the Main Controller — Pick a Game
-            </div>
-            <div id="lobby-games-list" class="lobby-games-list"></div>
+            <div class="roster-label">Main Controller — Pick a Game</div>
+            <div id="lobby-games-list"></div>
           </div>
-
-          <button type="button" id="leave-room-button" class="leave-button">
-            ← Leave Room
-          </button>
         </section>
       </main>
     </div>

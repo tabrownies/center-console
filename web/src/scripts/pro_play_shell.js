@@ -1,3 +1,5 @@
+import { renderLauncherGamePicker } from "../../../sdk/controller/components/launcher_game_picker.ts";
+
 const root = document.getElementById("pro-play-root");
 
 if (root) {
@@ -184,13 +186,13 @@ if (root) {
     }
     if (lobbyHeading) {
       lobbyHeading.textContent = currentPlayerName
-        ? `Ready, ${currentPlayerName}`
-        : "In Lobby";
+        ? `You're in, ${currentPlayerName}!`
+        : "You're In!";
     }
     if (lobbySubtitle) {
       lobbySubtitle.textContent = isMainController
-        ? "Pick any game below or wait for the host to launch on the TV."
-        : "Waiting for the host or Main Controller to pick a game…";
+        ? "You're the Main Controller! Pick a game below or on the TV."
+        : "Look at the TV to choose a game. Your phone switches automatically when a game starts.";
     }
 
     if (lobbyRoster) {
@@ -213,32 +215,15 @@ if (root) {
       const showPicker = isMainController && launcherGames.length > 0;
       lobbyGamesSection.hidden = !showPicker;
       if (showPicker) {
+        renderLauncherGamePicker({
+          container: lobbyGamesList,
+          games: launcherGames,
+          onSelectGame: (gameId) => {
+            sendToRelay({ kind: "launcher_select_game", gameId });
+          },
+        });
+      } else {
         lobbyGamesList.innerHTML = "";
-        for (const game of launcherGames) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "lobby-game-button";
-          button.style.borderLeft = `6px solid ${game.launcher?.accent || "#38bdf8"}`;
-
-          const left = document.createElement("div");
-          const title = document.createElement("div");
-          title.className = "lobby-game-title";
-          title.textContent = game.name || game.id;
-          const meta = document.createElement("div");
-          meta.className = "lobby-game-meta";
-          meta.textContent = `${game.minimumPlayers ?? 2}–${game.maximumPlayers ?? 8} players`;
-          left.append(title, meta);
-
-          const arrow = document.createElement("span");
-          arrow.style.fontWeight = "900";
-          arrow.textContent = "Play →";
-
-          button.append(left, arrow);
-          button.addEventListener("click", () => {
-            sendToRelay({ kind: "launcher_select_game", gameId: game.id });
-          });
-          lobbyGamesList.appendChild(button);
-        }
       }
     }
   }

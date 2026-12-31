@@ -61,6 +61,10 @@
       "types": "./dist/controller/components/joystick.d.ts",
       "import": "./dist/controller/components/joystick.js"
     },
+    "./controller/components/launcher_game_picker": {
+      "types": "./dist/controller/components/launcher_game_picker.d.ts",
+      "import": "./dist/controller/components/launcher_game_picker.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js"
