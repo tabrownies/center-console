@@ -10,12 +10,14 @@ import type {
 
 const MAXIMUM_PLAYER_NAME_LENGTH = 20;
 const DEFAULT_PING_TIMEOUT_MILLISECONDS = 2_000;
+export const MODE_SWITCHED_CLOSE_CODE = 4001;
+export const MODE_SWITCHED_CLOSE_REASON = "mode_switched";
 
 /** Transport-agnostic connection interface injected by WebSocket, HTTP fallback, or mock adapters. */
 export interface ClientConnection {
   isOpen(): boolean;
   sendRaw(serialized: string): void;
-  close(): void;
+  close(code?: number, reason?: string): void;
 }
 
 export interface RosterEntry {
@@ -677,7 +679,10 @@ export class SessionHub {
     }
   }
 
-  disconnectAllPlayers(): void {
+  disconnectAllPlayers(
+    closeCode: number = MODE_SWITCHED_CLOSE_CODE,
+    closeReason: string = MODE_SWITCHED_CLOSE_REASON
+  ): void {
     for (const timer of this.disconnectTimers.values()) {
       clearTimeout(timer);
     }
@@ -689,10 +694,11 @@ export class SessionHub {
     this.activePlayers.clear();
     this.queuedPlayerIds.length = 0;
     this.reservedDisconnectedPlayerIds.clear();
+    this.playerNames.clear();
 
     for (const connection of connections) {
       try {
-        connection.close();
+        connection.close(closeCode, closeReason);
       } catch {
         // ignore
       }

@@ -95,6 +95,7 @@ export class BlufftionaryEngine {
         color: player.color,
         score: 0,
         roundDelta: 0,
+        connected: true,
       }));
 
     /** @type {EnginePhase} */
@@ -131,6 +132,14 @@ export class BlufftionaryEngine {
    */
   findPlayer(playerId) {
     return this.players.find((player) => player.id === playerId);
+  }
+
+  /**
+   * Return all players who are currently connected.
+   * @returns {EnginePlayer[]}
+   */
+  getConnectedPlayers() {
+    return this.players.filter((player) => player.connected);
   }
 
   /**
@@ -190,11 +199,13 @@ export class BlufftionaryEngine {
       return { ok: false, reason: "definition_too_long", allSubmitted: false };
     }
 
+    player.connected = true;
     this.submissions.set(playerId, normalized);
 
-    const allSubmitted = this.players.every((member) =>
-      this.submissions.has(member.id)
-    );
+    const connectedPlayers = this.getConnectedPlayers();
+    const allSubmitted =
+      connectedPlayers.length > 0 &&
+      connectedPlayers.every((member) => this.submissions.has(member.id));
     if (allSubmitted) {
       this.beginReadingPhase();
     }
@@ -364,9 +375,13 @@ export class BlufftionaryEngine {
       return { ok: false, reason: "cannot_vote_for_self", allVoted: false };
     }
 
+    player.connected = true;
     this.votes.set(playerId, optionId);
 
-    const allVoted = this.players.every((member) => this.votes.has(member.id));
+    const connectedPlayers = this.getConnectedPlayers();
+    const allVoted =
+      connectedPlayers.length > 0 &&
+      connectedPlayers.every((member) => this.votes.has(member.id));
     if (allVoted) {
       this.beginRevealPhase();
     }
@@ -522,31 +537,57 @@ export class BlufftionaryEngine {
   }
 
   /**
-   * Handle a player leaving mid-game so waiting phases never deadlock.
+   * Mark a player as disconnected without removing their seat, score, submission,
+   * or vote so they can seamlessly rejoin later while preventing waiting phases
+   * from stalling.
    * @param {string} playerId
    */
   handlePlayerDisconnected(playerId) {
-    const previousCount = this.players.length;
-    this.players = this.players.filter((player) => player.id !== playerId);
-    if (this.players.length === previousCount || this.players.length === 0) {
+    const player = this.findPlayer(playerId);
+    if (!player || !player.connected) {
+      return;
+    }
+
+    player.connected = false;
+    const connectedPlayers = this.getConnectedPlayers();
+    if (connectedPlayers.length === 0) {
       return;
     }
 
     if (this.phase === EnginePhaseValue.WRITING) {
-      const allSubmitted = this.players.every((member) =>
+      const allSubmitted = connectedPlayers.every((member) =>
         this.submissions.has(member.id)
       );
       if (allSubmitted && this.submissions.size > 0) {
         this.beginReadingPhase();
       }
     } else if (this.phase === EnginePhaseValue.VOTING) {
-      const allVoted = this.players.every((member) =>
+      const allVoted = connectedPlayers.every((member) =>
         this.votes.has(member.id)
       );
       if (allVoted) {
         this.beginRevealPhase();
       }
     }
+  }
+
+  /**
+   * Restore a previously disconnected player back into the active match,
+   * preserving their exact score, seat, submission, and vote.
+   * @param {string} playerId
+   * @param {string} [name]
+   * @returns {boolean}
+   */
+  handlePlayerReconnected(playerId, name) {
+    const player = this.findPlayer(playerId);
+    if (!player) {
+      return false;
+    }
+    player.connected = true;
+    if (typeof name === "string" && name.trim()) {
+      player.name = name.trim();
+    }
+    return true;
   }
 
   /**

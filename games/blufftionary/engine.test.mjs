@@ -253,3 +253,94 @@ test("persistent word deck remembers marked words across sessions, skips unrevea
   secondSessionDeck.resetPlayed();
   assert.equal(secondSessionDeck.getProgress().playedCount, 0);
 });
+
+test("disconnect and reconnect preserve player score, seat, and submission", () => {
+  const engine = new BlufftionaryEngine({
+    players: createPlayers(3),
+    mode: GameModeValue.TARGET_SCORE,
+    targetScore: 15,
+    random: () => 0.25,
+  });
+
+  engine.players[0].score = 7;
+  engine.startRound({
+    word: "Fudgel",
+    definition: "Pretending to work while doing nothing",
+  });
+
+  assert.equal(engine.submitDefinition("player_1", "a tiny wooden ladle").ok, true);
+
+  // Player 1 disconnects past grace window; seat, score, and submission stay intact
+  engine.handlePlayerDisconnected("player_1");
+  assert.equal(engine.players.length, 3);
+  assert.equal(engine.findPlayer("player_1")?.connected, false);
+  assert.equal(engine.findPlayer("player_1")?.score, 7);
+  assert.equal(engine.submissions.has("player_1"), true);
+
+  // Player 1 reconnects mid-round with an updated display name
+  assert.equal(engine.handlePlayerReconnected("player_1", "Alice"), true);
+  assert.equal(engine.findPlayer("player_1")?.connected, true);
+  assert.equal(engine.findPlayer("player_1")?.name, "Alice");
+  assert.equal(engine.findPlayer("player_1")?.score, 7);
+  assert.equal(engine.submissions.has("player_1"), true);
+  assert.equal(engine.handlePlayerReconnected("unknown_player", "Nobody"), false);
+});
+
+test("disconnecting during writing advances to reading once all connected players have submitted", () => {
+  const engine = new BlufftionaryEngine({
+    players: createPlayers(3),
+    random: () => 0.25,
+  });
+
+  engine.startRound({
+    word: "Borborygmus",
+    definition: "A rumbling noise made by the stomach",
+  });
+
+  assert.equal(engine.submitDefinition("player_1", "a shiny brass doorknob").allSubmitted, false);
+  assert.equal(engine.submitDefinition("player_2", "a nocturnal tree frog").allSubmitted, false);
+  assert.equal(engine.phase, EnginePhaseValue.WRITING);
+
+  // Player 3 drops without submitting -> writing immediately advances to reading
+  engine.handlePlayerDisconnected("player_3");
+  assert.equal(engine.phase, EnginePhaseValue.READING);
+  assert.equal(engine.findPlayer("player_3")?.connected, false);
+  assert.equal(engine.options.length, 3); // 2 bluffs + real definition
+});
+
+test("disconnecting during voting advances to reveal and rejoining mid-voting allows voting", () => {
+  const engine = new BlufftionaryEngine({
+    players: createPlayers(3),
+    random: () => 0.25,
+  });
+
+  engine.startRound({
+    word: "Abacinate",
+    definition: "To blind with hot metal",
+  });
+
+  engine.submitDefinition("player_1", "a velvet hat");
+  engine.submitDefinition("player_2", "a bronze compass");
+  engine.submitDefinition("player_3", "a stormy tide");
+  assert.equal(engine.phase, EnginePhaseValue.READING);
+
+  // Advance through all reading options into voting
+  while (engine.phase === EnginePhaseValue.READING) {
+    engine.advanceReading();
+  }
+  assert.equal(engine.phase, EnginePhaseValue.VOTING);
+
+  // Player 3 disconnects before voting; player 1 votes, player 3 reconnects mid-voting
+  engine.handlePlayerDisconnected("player_3");
+  assert.equal(engine.lockVote("player_1", "real_definition").allVoted, false);
+  assert.equal(engine.phase, EnginePhaseValue.VOTING);
+
+  // Player 3 reconnects before player 2 votes and can still cast their vote
+  assert.equal(engine.handlePlayerReconnected("player_3"), true);
+  assert.equal(engine.lockVote("player_2", "real_definition").allVoted, false);
+  assert.equal(engine.phase, EnginePhaseValue.VOTING);
+
+  // Now if player 3 drops again without voting, voting advances cleanly to revealing
+  engine.handlePlayerDisconnected("player_3");
+  assert.equal(engine.phase, EnginePhaseValue.REVEALING);
+});

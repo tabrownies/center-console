@@ -79,7 +79,7 @@
     "start": "npm run build && tsx server.ts",
     "dev": "npm run build && tsx tools/dev_simulator.ts",
     "bundle": "npm run build && tsx tools/bundle_game.ts",
-    "test": "npm run build && tsx --test server/game_catalog.test.ts server/asset_packs.test.ts integration.test.ts sdk_features.test.ts"
+    "test": "npm run build && tsx --test server/game_catalog.test.ts server/asset_packs.test.ts server/session_hub.test.ts integration.test.ts sdk_features.test.ts"
   },
   "dependencies": {
     "esbuild": "^0.25.0",

@@ -95,7 +95,7 @@ const votingWaitingText = requireElement("voting-waiting-text");
 /** @type {ControllerStateMessage | null} */
 let latestState = null;
 let lastKnownRoundNumber = 0;
-let lastRenderedVotingRound = -1;
+let lastRenderedVotingSignature = "";
 /** @type {string | null} */
 let selectedOptionId = null;
 
@@ -161,7 +161,7 @@ function renderState(state) {
     writingError.textContent = "";
     submitDefinitionButton.disabled = false;
     selectedOptionId = null;
-    lastRenderedVotingRound = -1;
+    lastRenderedVotingSignature = "";
   }
 
   latestState = state;
@@ -203,6 +203,7 @@ function renderState(state) {
     } else {
       definitionForm.style.display = "flex";
       writingSubmittedCard.style.display = "none";
+      submitDefinitionButton.disabled = false;
     }
     updateHostControls();
     return;
@@ -233,10 +234,20 @@ function renderState(state) {
     } else {
       votingActivePanel.style.display = "flex";
       votingLockedCard.style.display = "none";
-      if (lastRenderedVotingRound !== state.roundNumber) {
-        lastRenderedVotingRound = state.roundNumber;
+      const votingSignature = `${state.roundNumber}:${state.votingOptions
+        .map((option) => option.id)
+        .join(",")}`;
+      const selectedOptionStillValid =
+        selectedOptionId !== null &&
+        state.votingOptions.some((option) => option.id === selectedOptionId);
+      if (!selectedOptionStillValid) {
         selectedOptionId = null;
+      }
+      if (lastRenderedVotingSignature !== votingSignature) {
+        lastRenderedVotingSignature = votingSignature;
         renderVotingChoices();
+      } else {
+        lockVoteButton.disabled = selectedOptionId === null;
       }
     }
     updateHostControls();
@@ -334,6 +345,12 @@ lockVoteButton.addEventListener("click", () => {
 
 renameButton.addEventListener("click", () => {
   controllerClient.promptName();
+});
+
+controllerClient.onConnectionChange((connected) => {
+  if (connected) {
+    lastRenderedVotingSignature = "";
+  }
 });
 
 controllerClient.onMessage((message) => {

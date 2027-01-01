@@ -21,6 +21,7 @@ export interface EnginePlayer {
   color: string;
   score: number;
   roundDelta: number;
+  connected: boolean;
 }
 
 export interface DefinitionOption {

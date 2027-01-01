@@ -223,6 +223,13 @@ async function refreshSettingsModal() {
   applySettingsToUi(data?.settings ?? state?.settings);
 }
 
+function clearDisplayedRoster() {
+  playersById.clear();
+  latencyByPlayerId.clear();
+  mainControllerPlayerId = null;
+  renderRoster();
+}
+
 function renderRoster() {
   const entries = Array.from(playersById.entries()).filter(([, name]) =>
     Boolean(name)
@@ -647,9 +654,13 @@ modeLanButton.addEventListener("click", async () => {
     setMenuOpen(false);
     const result = await desktop.setSessionMode("lan");
     if (state && result) {
+      const modeChanged = state.sessionMode !== result.sessionMode;
       state.sessionMode = result.sessionMode;
       state.auth = result.auth;
       state.proRoom = result.proRoom;
+      if (modeChanged) {
+        clearDisplayedRoster();
+      }
       renderJoinPanel();
       postContextToGameFrame();
       if (!result.busy) {
@@ -672,9 +683,13 @@ modeProButton.addEventListener("click", async () => {
   try {
     const result = await desktop.setSessionMode("pro");
     if (state && result) {
+      const modeChanged = state.sessionMode !== result.sessionMode;
       state.sessionMode = result.sessionMode;
       state.auth = result.auth;
       state.proRoom = result.proRoom;
+      if (modeChanged) {
+        clearDisplayedRoster();
+      }
       renderJoinPanel();
       postContextToGameFrame();
     }
@@ -716,9 +731,13 @@ proSignOutButton.addEventListener("click", async () => {
   setMenuOpen(false);
   const result = await desktop.signOutPro();
   if (state && result) {
+    const modeChanged = state.sessionMode !== result.sessionMode;
     state.sessionMode = result.sessionMode;
     state.auth = result.auth;
     state.proRoom = result.proRoom;
+    if (modeChanged) {
+      clearDisplayedRoster();
+    }
     renderJoinPanel();
     showToast("Signed out.");
   }
@@ -726,9 +745,14 @@ proSignOutButton.addEventListener("click", async () => {
 
 desktop.onProStateChanged((payload) => {
   if (!state || !payload) return;
-  state.sessionMode = payload.sessionMode ?? state.sessionMode;
+  const nextSessionMode = payload.sessionMode ?? state.sessionMode;
+  const modeChanged = nextSessionMode !== state.sessionMode;
+  state.sessionMode = nextSessionMode;
   state.auth = payload.auth ?? state.auth;
   state.proRoom = payload.proRoom ?? state.proRoom;
+  if (modeChanged) {
+    clearDisplayedRoster();
+  }
   renderJoinPanel();
   postContextToGameFrame();
 });

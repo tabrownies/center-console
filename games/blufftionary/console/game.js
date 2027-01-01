@@ -191,6 +191,19 @@ function registerOrUpdatePlayer(playerId, playerName) {
     return existing;
   }
 
+  // Reclaim an existing seat in an active match (e.g. player rejoined after grace timeout)
+  const existingEnginePlayer = engine?.findPlayer(playerId);
+  if (existingEnginePlayer) {
+    waitingPlayers.delete(playerId);
+    const restoredRecord = {
+      id: playerId,
+      name: playerName || existingEnginePlayer.name,
+      color: existingEnginePlayer.color,
+    };
+    sessionPlayers.set(playerId, restoredRecord);
+    return restoredRecord;
+  }
+
   if (sessionPlayers.size >= MAXIMUM_PLAYERS) {
     waitingPlayers.set(playerId, { id: playerId, name: playerName });
     return null;
@@ -278,7 +291,9 @@ function renderTopScoreboard() {
     .map((player) => {
       let statusText = "";
       let isReady = false;
-      if (snapshot.phase === EnginePhaseValue.WRITING) {
+      if (!player.connected) {
+        statusText = "Reconnecting...";
+      } else if (snapshot.phase === EnginePhaseValue.WRITING) {
         isReady = submittedSet.has(player.id);
         statusText = isReady ? "Ready ✓" : "Writing...";
       } else if (snapshot.phase === EnginePhaseValue.VOTING) {
@@ -344,7 +359,11 @@ function renderActiveStage() {
   if (snapshot.phase === EnginePhaseValue.WRITING) {
     audio.setMusicMood("thinking");
     heroWord.textContent = snapshot.currentWord;
-    writingProgressPill.textContent = `${snapshot.submittedPlayerIds.length} / ${snapshot.players.length} definitions submitted`;
+    const connectedPlayers = snapshot.players.filter((player) => player.connected);
+    const connectedSubmittedCount = connectedPlayers.filter((player) =>
+      snapshot.submittedPlayerIds.includes(player.id)
+    ).length;
+    writingProgressPill.textContent = `${connectedSubmittedCount} / ${connectedPlayers.length} definitions submitted`;
     return;
   }
 
@@ -384,7 +403,11 @@ function renderActiveStage() {
 
   if (snapshot.phase === EnginePhaseValue.VOTING) {
     audio.setMusicMood("voting");
-    votingProgressPill.textContent = `${snapshot.votedPlayerIds.length} / ${snapshot.players.length} locked in`;
+    const connectedPlayers = snapshot.players.filter((player) => player.connected);
+    const connectedVotedCount = connectedPlayers.filter((player) =>
+      snapshot.votedPlayerIds.includes(player.id)
+    ).length;
+    votingProgressPill.textContent = `${connectedVotedCount} / ${connectedPlayers.length} locked in`;
     votingGrid.classList.toggle("dense", snapshot.options.length >= 7);
     votingGrid.innerHTML = snapshot.options
       .map((option, index) => {
@@ -725,6 +748,14 @@ function syncController(playerId) {
     .filter((player) => snapshot.winnerIds.includes(player.id))
     .map((player) => player.name);
 
+  const connectedPlayers = snapshot.players.filter((player) => player.connected);
+  const connectedSubmittedCount = connectedPlayers.filter((player) =>
+    snapshot.submittedPlayerIds.includes(player.id)
+  ).length;
+  const connectedVotedCount = connectedPlayers.filter((player) =>
+    snapshot.votedPlayerIds.includes(player.id)
+  ).length;
+
   consoleClient.send(playerId, {
     type: "state",
     phase: snapshot.phase,
@@ -742,8 +773,8 @@ function syncController(playerId) {
     playerCount: snapshot.players.length,
     maximumPlayers: MAXIMUM_PLAYERS,
     hasSubmitted: snapshot.submittedPlayerIds.includes(playerId),
-    submittedCount: snapshot.submittedPlayerIds.length,
-    activePlayerCount: snapshot.players.length,
+    submittedCount: connectedSubmittedCount,
+    activePlayerCount: connectedPlayers.length,
     readingIndex: snapshot.readingIndex,
     readingTotalCount: snapshot.options.length,
     readingPaused: snapshot.readingPaused,
@@ -755,7 +786,7 @@ function syncController(playerId) {
         : [],
     hasVoted: snapshot.votedPlayerIds.includes(playerId),
     lockedOptionId: engine.votes.get(playerId) ?? null,
-    votedCount: snapshot.votedPlayerIds.length,
+    votedCount: connectedVotedCount,
     winnerIds: snapshot.winnerIds,
     winnerNames,
   });
@@ -815,6 +846,7 @@ function returnToLobby() {
   clearRevealTimer();
   recentAwardPopByPlayerId = {};
   engine = null;
+  promoteWaitingPlayers();
   consoleClient.setQueuePolicy("open");
   audio.setMusicMood("lobby");
   showScreen("lobby");
@@ -866,14 +898,23 @@ function animationLoop(timestamp) {
 
 // SDK events
 consoleClient.onPlayerJoin((playerId, name) => {
+  const existingEnginePlayer = engine?.findPlayer(playerId);
   const displayName =
     name ??
     consoleClient.getPlayerName(playerId) ??
+    existingEnginePlayer?.name ??
     `Player ${sessionPlayers.size + 1}`;
   registerOrUpdatePlayer(playerId, displayName);
-  if (!engine) {
-    renderLobby();
+  if (engine) {
+    if (engine.handlePlayerReconnected(playerId, displayName)) {
+      renderActiveStage();
+      syncAllControllers();
+      return;
+    }
+    syncController(playerId);
+    return;
   }
+  renderLobby();
   syncController(playerId);
 });
 
@@ -888,6 +929,17 @@ consoleClient.onPlayerNameChange((playerId, name) => {
 });
 
 consoleClient.onPlayerReconnect((playerId) => {
+  if (engine && engine.findPlayer(playerId)) {
+    const existingName =
+      consoleClient.getPlayerName(playerId) ?? engine.findPlayer(playerId)?.name;
+    if (existingName) {
+      registerOrUpdatePlayer(playerId, existingName);
+    }
+    engine.handlePlayerReconnected(playerId, existingName);
+    renderActiveStage();
+    syncAllControllers();
+    return;
+  }
   syncController(playerId);
 });
 
@@ -895,21 +947,31 @@ consoleClient.onPlayerLeave((playerId) => {
   const wasWaiting = waitingPlayers.delete(playerId);
   if (!wasWaiting) {
     sessionPlayers.delete(playerId);
-    promoteWaitingPlayers();
+    if (!engine) {
+      promoteWaitingPlayers();
+    }
   }
 
   if (engine) {
     const previousPhase = engine.phase;
     engine.handlePlayerDisconnected(playerId);
-    if (engine.players.length < MINIMUM_PLAYERS) {
+    const connectedCount = engine.getConnectedPlayers().length;
+    if (connectedCount === 0 || engine.players.length < MINIMUM_PLAYERS) {
       returnToLobby();
       return;
+    }
+    if (
+      previousPhase === EnginePhaseValue.WRITING &&
+      engine.phase === EnginePhaseValue.READING
+    ) {
+      lastRenderedReadingIndex = -1;
     }
     if (
       previousPhase !== EnginePhaseValue.REVEALING &&
       engine.phase === EnginePhaseValue.REVEALING
     ) {
       audio.playVoterSlam();
+      recentAwardPopByPlayerId = {};
       scheduleNextRevealStep();
     }
     renderActiveStage();

@@ -383,6 +383,8 @@ async function bootstrapApplication(): Promise<void> {
       margin: 1,
     });
 
+    const allowLanPlayerConnections = () => sessionMode === "lan";
+
     const httpServer = createHttpServer({
       catalog,
       hub,
@@ -391,12 +393,15 @@ async function bootstrapApplication(): Promise<void> {
       sdkRootDirectory,
       sdkBuildDirectory,
       launcherDirectory,
+      allowPlayerConnections: allowLanPlayerConnections,
       onBugReport: async (report: BugReportPayload) => {
         await bugQueue.submit(report);
       },
     });
 
-    attachWebSocketTransport(httpServer, hub);
+    attachWebSocketTransport(httpServer, hub, {
+      allowPlayerConnections: allowLanPlayerConnections,
+    });
 
     try {
       await new Promise<void>((resolve, reject) => {
@@ -605,8 +610,8 @@ async function bootstrapApplication(): Promise<void> {
           };
         }
 
-        hub.disconnectAllPlayers();
         sessionMode = "pro";
+        hub.disconnectAllPlayers();
         proRelayAdapter?.setActiveGame(catalog.activeGameId);
         proRelayAdapter?.connect(token);
         sendProStateToRenderer(proRelayAdapter!.getState());

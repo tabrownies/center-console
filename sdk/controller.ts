@@ -37,6 +37,9 @@ const WEBSOCKET_PONG_TIMEOUT_MILLISECONDS = 2_000;
 const FALLBACK_PONG_TIMEOUT_MILLISECONDS = 2_500;
 const RELOAD_HANDSHAKE_TIMEOUT_MILLISECONDS = 220;
 const NORMAL_CLOSE_CODE = 1000;
+const MODE_SWITCHED_CLOSE_CODE = 4001;
+const MODE_SWITCHED_CLOSE_REASON = "mode_switched";
+const MODE_SWITCHED_HTTP_STATUS = 409;
 
 function getOrCreatePlayerId(): string {
   if (typeof document !== "undefined") {
@@ -180,6 +183,7 @@ export function createControllerClient<
   let eventStreamOpen = false;
   let websocketEverOpened = false;
   let closed = false;
+  let modeSwitched = false;
   let pendingReload = false;
   let pendingReloadGameId: string | null | undefined = undefined;
   let serverSupportsPing = false;
@@ -218,10 +222,96 @@ export function createControllerClient<
   );
   const syncStatusBanner = () => {
     statusBanner.update({
-      hostConnected,
-      everHostConnected,
-      consoleConnected,
+      hostConnected: modeSwitched ? true : hostConnected,
+      everHostConnected: modeSwitched ? false : everHostConnected,
+      consoleConnected: modeSwitched ? true : consoleConnected,
     });
+  };
+
+  const MODE_SWITCHED_OVERLAY_ID = "cc-mode-switched-overlay";
+  const showModeSwitchedOverlay = () => {
+    if (typeof document === "undefined") return;
+    const existingOverlay = document.getElementById(MODE_SWITCHED_OVERLAY_ID);
+    if (existingOverlay) return;
+
+    const overlay = document.createElement("div");
+    overlay.id = MODE_SWITCHED_OVERLAY_ID;
+    Object.assign(overlay.style, {
+      position: "fixed",
+      inset: "0",
+      zIndex: "99995",
+      backgroundColor: "#f5efe2",
+      backgroundImage: "radial-gradient(#ddd2bc 1.25px, transparent 1.25px)",
+      backgroundSize: "20px 20px",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: "20px",
+      fontFamily:
+        '"Avenir Next", ui-rounded, system-ui, -apple-system, sans-serif',
+      color: "#18181b",
+    });
+
+    const card = document.createElement("div");
+    Object.assign(card.style, {
+      width: "100%",
+      maxWidth: "380px",
+      background: "#fffdf7",
+      border: "3px solid #18181b",
+      boxShadow: "6px 6px 0 #18181b",
+      borderRadius: "20px",
+      padding: "26px 22px",
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      gap: "12px",
+      textAlign: "center",
+    });
+
+    const badge = document.createElement("div");
+    badge.textContent = "Disconnected";
+    Object.assign(badge.style, {
+      padding: "6px 14px",
+      borderRadius: "999px",
+      background: "#ffcf56",
+      border: "2.5px solid #18181b",
+      boxShadow: "2.5px 2.5px 0 #18181b",
+      fontWeight: "900",
+      fontSize: "0.9rem",
+    });
+
+    const heading = document.createElement("h2");
+    heading.textContent = "Host Switched Modes";
+    Object.assign(heading.style, {
+      fontSize: "1.5rem",
+      fontWeight: "900",
+      margin: "0",
+    });
+
+    const messageParagraph = document.createElement("p");
+    messageParagraph.textContent =
+      "The host switched connection modes. Please scan the new QR code on the TV to rejoin.";
+    Object.assign(messageParagraph.style, {
+      margin: "0",
+      fontSize: "0.95rem",
+      fontWeight: "700",
+      color: "#57534e",
+      lineHeight: "1.45",
+    });
+
+    card.append(badge, heading, messageParagraph);
+    overlay.appendChild(card);
+
+    const mountOverlay = () => {
+      if (document.body && !document.getElementById(MODE_SWITCHED_OVERLAY_ID)) {
+        document.body.appendChild(overlay);
+      }
+    };
+    if (document.body) {
+      mountOverlay();
+    } else {
+      document.addEventListener("DOMContentLoaded", mountOverlay, { once: true });
+    }
   };
 
   const QUEUE_OVERLAY_ID = "cc-queue-status-overlay";
@@ -346,9 +436,15 @@ export function createControllerClient<
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ playerId, message }),
       keepalive: true,
-    }).catch(() => {
-      // Ignore transient network errors
-    });
+    })
+      .then((response) => {
+        if (response.status === MODE_SWITCHED_HTTP_STATUS) {
+          handleModeSwitchedDisconnect();
+        }
+      })
+      .catch(() => {
+        // Ignore transient network errors
+      });
   };
 
   const postToShell = (payload: GameToShellBridgeMessage) => {
@@ -416,6 +512,38 @@ export function createControllerClient<
       clearTimeout(pongTimer);
       pongTimer = null;
     }
+  };
+
+  const handleModeSwitchedDisconnect = () => {
+    if (modeSwitched) return;
+    modeSwitched = true;
+    closed = true;
+    clearTimers();
+
+    if (socket) {
+      const activeSocket = socket;
+      socket = null;
+      try {
+        activeSocket.close();
+      } catch {
+        // ignore
+      }
+    }
+    if (eventSource) {
+      const activeEventSource = eventSource;
+      eventSource = null;
+      eventStreamOpen = false;
+      try {
+        activeEventSource.close();
+      } catch {
+        // ignore
+      }
+    }
+
+    nameOverlay.hide();
+    updateQueueStatusOverlay(false);
+    notifyConnectionChange(false);
+    showModeSwitchedOverlay();
   };
 
   const navigateFresh = (targetGameId?: string | null) => {
@@ -664,10 +792,28 @@ export function createControllerClient<
         !closed &&
         reconnectTimer === null
       ) {
-        reconnectTimer = setTimeout(() => {
-          reconnectTimer = null;
-          connectEventStream();
-        }, RECONNECT_DELAY_MILLISECONDS);
+        const scheduleEventStreamReconnect = () => {
+          if (closed || reconnectTimer !== null) return;
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            connectEventStream();
+          }, RECONNECT_DELAY_MILLISECONDS);
+        };
+        fetch("/api/player/send", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ playerId, message: { kind: "ping" } }),
+        })
+          .then((response) => {
+            if (response.status === MODE_SWITCHED_HTTP_STATUS) {
+              handleModeSwitchedDisconnect();
+              return;
+            }
+            scheduleEventStreamReconnect();
+          })
+          .catch(() => {
+            scheduleEventStreamReconnect();
+          });
       }
     });
   };
@@ -736,7 +882,7 @@ export function createControllerClient<
       handleIncomingMessage(message);
     });
 
-    activeSocket.addEventListener("close", () => {
+    activeSocket.addEventListener("close", (event) => {
       if (socket !== activeSocket) return;
       if (connectTimer !== null) {
         clearTimeout(connectTimer);
@@ -745,6 +891,13 @@ export function createControllerClient<
       if (pongTimer !== null) {
         clearTimeout(pongTimer);
         pongTimer = null;
+      }
+      if (
+        event.code === MODE_SWITCHED_CLOSE_CODE ||
+        event.reason === MODE_SWITCHED_CLOSE_REASON
+      ) {
+        handleModeSwitchedDisconnect();
+        return;
       }
       // If WebSocket failed immediately before ever opening, fall back to SSE right away!
       if (!websocketEverOpened && !closed && canUseFallbackTransport) {

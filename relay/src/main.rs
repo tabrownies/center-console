@@ -79,6 +79,9 @@ enum HostEnvelope {
         #[serde(rename = "bundleBaseUrl")]
         bundle_base_url: Option<String>,
     },
+    CloseRoom {
+        reason: Option<String>,
+    },
 }
 
 struct ConnectedPlayer {
@@ -401,6 +404,24 @@ async fn handle_host_socket(
                         if let Some(player) = room.players.remove(&player_id) {
                             let _ = player.sender.send(Message::Close(None));
                         }
+                    }
+                    HostEnvelope::CloseRoom { reason } => {
+                        let close_reason = reason.unwrap_or_else(|| "host_closed".to_string());
+                        if let Some(removed_room) = rooms.remove(&room_code) {
+                            let mut user_rooms = state.user_rooms.write().await;
+                            if user_rooms.get(&owner_user_id) == Some(&room_code) {
+                                user_rooms.remove(&owner_user_id);
+                            }
+                            for player in removed_room.players.values() {
+                                send_json(
+                                    &player.sender,
+                                    json!({ "kind": "room_closed", "reason": close_reason }),
+                                );
+                                let _ = player.sender.send(Message::Close(None));
+                            }
+                            info!("Host closed room {room_code} ({close_reason})");
+                        }
+                        break;
                     }
                     HostEnvelope::SetActiveGame {
                         game_id,

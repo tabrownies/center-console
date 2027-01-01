@@ -294,7 +294,11 @@ if (root) {
 
     if (message.kind === "room_closed") {
       intentionallyLeft = true;
-      leaveToJoinForm("The host closed this Pro room.");
+      leaveToJoinForm(
+        message.reason === "mode_switched"
+          ? "The host switched modes — scan the new QR code on the TV."
+          : "The host closed this Pro room."
+      );
       return;
     }
 

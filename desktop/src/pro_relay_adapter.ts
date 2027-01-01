@@ -318,10 +318,33 @@ export class ProRelayAdapter {
     this.activeToken = null;
     this.clearReconnectTimer();
 
-    for (const [playerId, connection] of this.playerConnections.entries()) {
-      this.options.hub.disconnectPlayer(playerId, connection);
+    // Notify every connected remote phone that the host switched modes / closed
+    // the room while the host relay socket is still open, then kick each player
+    // and request immediate room teardown so phones never auto-reconnect into
+    // the relay's 60-second host-reconnect grace window.
+    const roomClosedPayload = JSON.stringify({
+      kind: "room_closed",
+      reason: "mode_switched",
+    });
+    const activeEntries = Array.from(this.playerConnections.entries());
+    for (const [playerId, connection] of activeEntries) {
+      try {
+        this.sendEnvelope({
+          kind: "to_player",
+          playerId,
+          payload: roomClosedPayload,
+        });
+        connection.close();
+      } catch {
+        // ignore
+      }
     }
     this.playerConnections.clear();
+
+    this.sendEnvelope({
+      kind: "close_room",
+      reason: "mode_switched",
+    });
 
     if (this.socket) {
       const oldSocket = this.socket;

@@ -4,10 +4,19 @@ import type {
   ConsoleToHostMessage,
   PlayerToHostMessage,
 } from "../protocol.js";
-import type { ClientConnection, SessionHub } from "./session_hub.js";
+import {
+  MODE_SWITCHED_CLOSE_CODE,
+  MODE_SWITCHED_CLOSE_REASON,
+  type ClientConnection,
+  type SessionHub,
+} from "./session_hub.js";
 
 const HEARTBEAT_INTERVAL_MILLISECONDS = 15_000;
 const POLICY_VIOLATION_CLOSE_CODE = 1008;
+
+export interface WebSocketTransportOptions {
+  allowPlayerConnections?: () => boolean;
+}
 
 function parseJsonMessage<T>(rawData: unknown): T | null {
   try {
@@ -25,9 +34,13 @@ function createWebSocketConnection(socket: WebSocket): ClientConnection {
         socket.send(serialized);
       }
     },
-    close: () => {
+    close: (code?: number, reason?: string) => {
       try {
-        socket.close();
+        if (code !== undefined) {
+          socket.close(code, reason);
+        } else {
+          socket.close();
+        }
       } catch {
         // ignore
       }
@@ -40,7 +53,8 @@ function createWebSocketConnection(socket: WebSocket): ClientConnection {
  */
 export function attachWebSocketTransport(
   server: http.Server,
-  hub: SessionHub
+  hub: SessionHub,
+  options?: WebSocketTransportOptions
 ): WebSocketServer {
   const websocketServer = new WebSocketServer({ server, path: "/ws" });
   const aliveSockets = new WeakMap<WebSocket, boolean>();
@@ -94,6 +108,10 @@ export function attachWebSocketTransport(
     }
 
     if (role === "player") {
+      if (options?.allowPlayerConnections && !options.allowPlayerConnections()) {
+        socket.close(MODE_SWITCHED_CLOSE_CODE, MODE_SWITCHED_CLOSE_REASON);
+        return;
+      }
       const playerId = url.searchParams.get("id");
       if (!playerId) {
         socket.close(POLICY_VIOLATION_CLOSE_CODE, "Missing player id");

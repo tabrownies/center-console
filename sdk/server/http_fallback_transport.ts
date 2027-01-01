@@ -1,8 +1,17 @@
 import type { Request, Response } from "express";
 import type { PlayerToHostMessage } from "../protocol.js";
-import type { ClientConnection, SessionHub } from "./session_hub.js";
+import {
+  MODE_SWITCHED_CLOSE_REASON,
+  type ClientConnection,
+  type SessionHub,
+} from "./session_hub.js";
 
 const KEEP_ALIVE_INTERVAL_MILLISECONDS = 15_000;
+const MODE_SWITCHED_HTTP_STATUS = 409;
+
+export interface HttpFallbackTransportOptions {
+  allowPlayerConnections?: () => boolean;
+}
 
 /**
  * Wrap an open HTTP response as a `ClientConnection` using Server-Sent Events (SSE).
@@ -34,8 +43,16 @@ function createServerSentEventsConnection(
 export function handlePlayerEventStream(
   request: Request,
   response: Response,
-  hub: SessionHub
+  hub: SessionHub,
+  options?: HttpFallbackTransportOptions
 ): void {
+  if (options?.allowPlayerConnections && !options.allowPlayerConnections()) {
+    response.status(MODE_SWITCHED_HTTP_STATUS).json({
+      error: MODE_SWITCHED_CLOSE_REASON,
+    });
+    return;
+  }
+
   const playerId = request.query.id;
   if (typeof playerId !== "string" || playerId.length === 0) {
     response.status(400).send("Missing player id");
@@ -73,8 +90,16 @@ export function handlePlayerEventStream(
 export function handlePlayerPostMessage(
   request: Request,
   response: Response,
-  hub: SessionHub
+  hub: SessionHub,
+  options?: HttpFallbackTransportOptions
 ): void {
+  if (options?.allowPlayerConnections && !options.allowPlayerConnections()) {
+    response.status(MODE_SWITCHED_HTTP_STATUS).json({
+      error: MODE_SWITCHED_CLOSE_REASON,
+    });
+    return;
+  }
+
   const body = (request.body ?? {}) as {
     playerId?: unknown;
     message?: PlayerToHostMessage;

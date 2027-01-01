@@ -48,6 +48,7 @@ export interface HttpServerDependencies {
   sdkRootDirectory: string;
   sdkBuildDirectory: string;
   launcherDirectory: string;
+  allowPlayerConnections?: () => boolean;
   onBugReport?: (report: BugReportPayload) => Promise<void> | void;
 }
 
@@ -66,6 +67,7 @@ export function createHttpServer(
     sdkRootDirectory,
     sdkBuildDirectory,
     launcherDirectory,
+    allowPlayerConnections,
     onBugReport,
   } = dependencies;
 
@@ -260,12 +262,13 @@ export function createHttpServer(
   );
 
   // HTTP fallback transport for phones where plain-HTTP WebSockets stall or fail
+  const fallbackTransportOptions = { allowPlayerConnections };
   application.get("/sse", (request, response) => {
-    handlePlayerEventStream(request, response, hub);
+    handlePlayerEventStream(request, response, hub, fallbackTransportOptions);
   });
 
   application.post("/api/player/send", (request, response) => {
-    handlePlayerPostMessage(request, response, hub);
+    handlePlayerPostMessage(request, response, hub, fallbackTransportOptions);
   });
 
   // SDK modules & vendored scripts
