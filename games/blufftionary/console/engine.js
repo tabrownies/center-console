@@ -26,14 +26,24 @@ export const GameModeValue = Object.freeze({
 
 export const MINIMUM_PLAYERS = 2;
 export const MAXIMUM_PLAYERS = 10;
+export const PRO_MAXIMUM_PLAYERS = 60;
 export const POINTS_PER_FOOLED_PLAYER = 1;
 export const POINTS_FOR_REAL_DEFINITION = 2;
 export const READING_SECONDS_PER_WORD = 2;
 export const READING_BASE_SECONDS = 3;
 export const MAXIMUM_DEFINITION_LENGTH = 180;
 export const TARGET_SCORE_OPTIONS = Object.freeze([10, 15, 20, 40, 50]);
-export const FIXED_ROUND_OPTIONS = Object.freeze([3, 4, 5]);
-export const OPTION_LETTERS = "ABCDEFGHIJK";
+export const FIXED_ROUND_OPTIONS = Object.freeze([3, 4, 5, 6, 8, 10]);
+export const OPTION_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+/**
+ * Round score values cleanly so fractional Super Party scores never show float noise.
+ * @param {number} value
+ * @returns {number}
+ */
+function roundScore(value) {
+  return Math.round(value * 100) / 100;
+}
 
 /**
  * Uniformly format both player bluffs and real definitions so punctuation and
@@ -77,6 +87,9 @@ export class BlufftionaryEngine {
    *   mode?: GameMode;
    *   targetScore?: number;
    *   totalRounds?: number;
+   *   maximumPlayers?: number;
+   *   writersPerRound?: number | null;
+   *   writerGroupCount?: number | null;
    *   random?: () => number;
    * }} options
    */
@@ -84,11 +97,23 @@ export class BlufftionaryEngine {
     this.mode = options.mode ?? GameModeValue.TARGET_SCORE;
     this.targetScore = options.targetScore ?? 15;
     this.totalRounds = options.totalRounds ?? 5;
+    this.maximumPlayers =
+      typeof options.maximumPlayers === "number" && options.maximumPlayers >= MINIMUM_PLAYERS
+        ? Math.floor(options.maximumPlayers)
+        : MAXIMUM_PLAYERS;
+    this.writersPerRound =
+      typeof options.writersPerRound === "number" && options.writersPerRound >= 2
+        ? Math.floor(options.writersPerRound)
+        : null;
+    this.writerGroupCount =
+      typeof options.writerGroupCount === "number" && options.writerGroupCount >= 2
+        ? Math.floor(options.writerGroupCount)
+        : null;
     this.random = options.random ?? Math.random;
 
     /** @type {EnginePlayer[]} */
     this.players = options.players
-      .slice(0, MAXIMUM_PLAYERS)
+      .slice(0, this.maximumPlayers)
       .map((player) => ({
         id: player.id,
         name: player.name,
@@ -97,6 +122,33 @@ export class BlufftionaryEngine {
         roundDelta: 0,
         connected: true,
       }));
+
+    /** @type {string[][]} */
+    this.writerGroups = [];
+    if (this.writerGroupCount !== null && this.players.length >= 2) {
+      const groupCount = Math.min(this.writerGroupCount, this.players.length);
+      const baseSize = Math.floor(this.players.length / groupCount);
+      const remainder = this.players.length % groupCount;
+      let cursor = 0;
+      for (let groupIndex = 0; groupIndex < groupCount; groupIndex += 1) {
+        const size = baseSize + (groupIndex < remainder ? 1 : 0);
+        this.writerGroups.push(
+          this.players.slice(cursor, cursor + size).map((player) => player.id)
+        );
+        cursor += size;
+      }
+    }
+
+    const usesRotatingGroups =
+      this.writerGroups.length > 1 ||
+      (this.writersPerRound !== null && this.writersPerRound < this.players.length);
+    if (usesRotatingGroups) {
+      this.mode = GameModeValue.FIXED_ROUNDS;
+    }
+
+    /** @type {string[]} */
+    this.activeWriterIds = [];
+    this.writerCursor = 0;
 
     /** @type {EnginePhase} */
     this.phase = EnginePhaseValue.WRITING;
@@ -166,6 +218,26 @@ export class BlufftionaryEngine {
       player.roundDelta = 0;
     }
 
+    if (this.writerGroups.length > 1) {
+      const groupIndex = (this.roundNumber - 1) % this.writerGroups.length;
+      this.activeWriterIds = [...this.writerGroups[groupIndex]];
+    } else if (
+      this.writersPerRound !== null &&
+      this.writersPerRound < this.players.length
+    ) {
+      const count = Math.min(this.writersPerRound, this.players.length);
+      /** @type {string[]} */
+      const chosen = [];
+      for (let offset = 0; offset < count; offset += 1) {
+        const index = (this.writerCursor + offset) % this.players.length;
+        chosen.push(this.players[index].id);
+      }
+      this.activeWriterIds = chosen;
+      this.writerCursor = (this.writerCursor + count) % this.players.length;
+    } else {
+      this.activeWriterIds = this.players.map((player) => player.id);
+    }
+
     this.phase = EnginePhaseValue.WRITING;
   }
 
@@ -186,6 +258,10 @@ export class BlufftionaryEngine {
       return { ok: false, reason: "unknown_player", allSubmitted: false };
     }
 
+    if (!this.activeWriterIds.includes(playerId)) {
+      return { ok: false, reason: "not_active_writer", allSubmitted: false };
+    }
+
     if (this.submissions.has(playerId)) {
       return { ok: false, reason: "already_submitted", allSubmitted: false };
     }
@@ -202,10 +278,14 @@ export class BlufftionaryEngine {
     player.connected = true;
     this.submissions.set(playerId, normalized);
 
-    const connectedPlayers = this.getConnectedPlayers();
+    const connectedActiveWriterIds = this.activeWriterIds.filter(
+      (writerId) => this.findPlayer(writerId)?.connected
+    );
     const allSubmitted =
-      connectedPlayers.length > 0 &&
-      connectedPlayers.every((member) => this.submissions.has(member.id));
+      connectedActiveWriterIds.length > 0 &&
+      connectedActiveWriterIds.every((writerId) =>
+        this.submissions.has(writerId)
+      );
     if (allSubmitted) {
       this.beginReadingPhase();
     }
@@ -435,9 +515,16 @@ export class BlufftionaryEngine {
           pointsAwardedByPlayerId,
         };
       } else if (voterIds.length > 0 && option.authorId) {
+        const nonWritersCount = Math.max(
+          0,
+          this.players.length - this.activeWriterIds.length
+        );
+        const scaledPoints = roundScore(
+          (voterIds.length * POINTS_PER_FOOLED_PLAYER) / (nonWritersCount + 1)
+        );
         /** @type {Record<string, number>} */
         const pointsAwardedByPlayerId = {
-          [option.authorId]: voterIds.length * POINTS_PER_FOOLED_PLAYER,
+          [option.authorId]: scaledPoints,
         };
         bluffBeats.push({
           optionId: option.id,
@@ -487,8 +574,8 @@ export class BlufftionaryEngine {
       )) {
         const player = this.findPlayer(playerId);
         if (player) {
-          player.score += points;
-          player.roundDelta += points;
+          player.score = roundScore(player.score + points);
+          player.roundDelta = roundScore(player.roundDelta + points);
         }
       }
       return { transition: "revealed_author", beat: currentBeat };
@@ -555,8 +642,11 @@ export class BlufftionaryEngine {
     }
 
     if (this.phase === EnginePhaseValue.WRITING) {
-      const allSubmitted = connectedPlayers.every((member) =>
-        this.submissions.has(member.id)
+      const connectedActiveWriterIds = this.activeWriterIds.filter(
+        (writerId) => this.findPlayer(writerId)?.connected
+      );
+      const allSubmitted = connectedActiveWriterIds.every((writerId) =>
+        this.submissions.has(writerId)
       );
       if (allSubmitted && this.submissions.size > 0) {
         this.beginReadingPhase();
@@ -603,6 +693,8 @@ export class BlufftionaryEngine {
       currentWord: this.currentWord,
       realDefinition: this.realDefinition,
       players: this.players.map((player) => ({ ...player })),
+      activeWriterIds: [...this.activeWriterIds],
+      writersPerRound: this.writersPerRound,
       submittedPlayerIds: Array.from(this.submissions.keys()),
       votedPlayerIds: Array.from(this.votes.keys()),
       options: this.options.map((option) => ({ ...option })),

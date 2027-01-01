@@ -2,6 +2,7 @@
   "name": "Cut the Wire!",
   "minimumPlayers": 2,
   "maximumPlayers": 10,
+  "proMaximumPlayers": 60,
   "launcher": {
     "icon": "💣",
     "accent": "#ef4444",

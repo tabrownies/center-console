@@ -29,6 +29,8 @@ const statusPill = requireElement("status-pill");
 const statusEmoji = requireElement("status-emoji");
 const statusTitle = requireElement("status-title");
 const statusSub = requireElement("status-sub");
+const crowdVoteBox = requireElement("crowd-vote-box");
+const crowdWiresGrid = requireElement("crowd-wires-grid");
 const changeNameBtn = /** @type {HTMLButtonElement} */ (requireElement("change-name-btn"));
 const statusHostActions = requireElement("status-host-actions");
 const statusStartButton = /** @type {HTMLButtonElement} */ (
@@ -218,6 +220,41 @@ function showView(view) {
   pickView.classList.toggle("hidden", view !== "pick");
 }
 
+function renderCrowdVoteControls(state) {
+  const showCrowd =
+    Boolean(state.crowdVoteEnabled) &&
+    state.visualStage === "picking" &&
+    Array.isArray(state.wires) &&
+    state.wires.length > 0;
+  crowdVoteBox.classList.toggle("hidden", !showCrowd);
+  if (!showCrowd) {
+    crowdWiresGrid.innerHTML = "";
+    return;
+  }
+  crowdWiresGrid.innerHTML = "";
+  for (const w of state.wires) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "crowd-wire-btn";
+    button.style.background = w.hex;
+    button.style.color =
+      w.key === "yellow" || w.key === "cyan" ? "#18181b" : "#ffffff";
+    if (w.cut) {
+      button.disabled = true;
+      button.textContent = `✂️ ${w.name}`;
+    } else {
+      const isPicked = state.myCrowdVoteWireId === w.id;
+      if (isPicked) button.classList.add("selected");
+      button.textContent = isPicked ? `📣 ${w.name} ✓` : w.name;
+      button.addEventListener("click", () => {
+        controller.vibrate(15);
+        controller.send({ type: "crowd_vote", wireId: w.id });
+      });
+    }
+    crowdWiresGrid.appendChild(button);
+  }
+}
+
 /**
  * @param {{
  *   pill: string,
@@ -235,6 +272,7 @@ function setStatus({ pill, emoji, title, sub, mood = "", showChangeName = false 
   statusTitle.textContent = title;
   statusSub.textContent = sub;
   changeNameBtn.style.display = showChangeName ? "inline-block" : "none";
+  crowdVoteBox.classList.add("hidden");
   showView("status");
 }
 
@@ -249,8 +287,11 @@ function renderPickView(state) {
     selectedWireId = state.selectedWireId ?? null;
   }
 
+  const isTeamVote = Boolean(state.isTeamVote);
   pickAvatar.textContent = state.avatar || "🕶️";
-  pickHeaderSub.textContent = `Select a wire below and click "Cut the Wire"!`;
+  pickHeaderSub.textContent = isTeamVote
+    ? `${state.teamName || "Your Team"} · Vote a wire! Plurality cuts (${state.teamVoteCount ?? 0}/${state.teamSize ?? 1} voted)`
+    : `Select a wire below and click "Cut the Wire"!`;
   syncPickTimer(state);
 
   wiresGrid.innerHTML = "";
@@ -269,13 +310,17 @@ function renderPickView(state) {
       const isSelected = w.id === selectedWireId;
       if (isSelected) btn.classList.add("selected");
       btn.innerHTML = isSelected
-        ? `<span>${w.name}</span><span class="wire-selected-tag">✂️ AIMED</span>`
+        ? `<span>${w.name}</span><span class="wire-selected-tag">${isTeamVote ? "🗳️ VOTED" : "✂️ AIMED"}</span>`
         : `<span>${w.name}</span>`;
 
       btn.addEventListener("click", () => {
         selectedWireId = w.id;
         controller.vibrate(18);
-        controller.send({ type: "hover_wire", wireId: w.id });
+        if (isTeamVote) {
+          controller.send({ type: "vote_wire", wireId: w.id });
+        } else {
+          controller.send({ type: "hover_wire", wireId: w.id });
+        }
         if (currentPickState) {
           renderPickView(currentPickState);
         }
@@ -286,7 +331,13 @@ function renderPickView(state) {
   }
 
   const chosen = state.wires.find((w) => w.id === selectedWireId && !w.cut);
-  if (chosen) {
+  if (isTeamVote) {
+    cutButton.disabled = true;
+    cutButton.classList.toggle("ready", Boolean(chosen));
+    cutButton.textContent = chosen
+      ? `🗳️ Voted ${chosen.name.toUpperCase()} (${state.teamVoteCount ?? 0}/${state.teamSize ?? 1} team votes)`
+      : "Tap a wire above to cast your team vote!";
+  } else if (chosen) {
     cutButton.disabled = false;
     cutButton.classList.add("ready");
     cutButton.textContent = `✂️ CUT THE WIRE! (${chosen.name.toUpperCase()})`;
@@ -402,6 +453,7 @@ function applyState(state) {
         title: `${actor}'s Turn`,
         sub: hoverHint,
       });
+      renderCrowdVoteControls(state);
     }
     return;
   }
@@ -414,6 +466,7 @@ function applyState(state) {
       sub: `Survived ${state.cutsSurvived ?? 0} cut${state.cutsSurvived === 1 ? "" : "s"} — watching ${state.currentPlayerName || "the survivors"} sweat!`,
       mood: "eliminated",
     });
+    renderCrowdVoteControls(state);
     return;
   }
 

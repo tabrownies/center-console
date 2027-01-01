@@ -252,6 +252,9 @@ export async function bundleGame(
     version: rawMetadata.version ?? DEFAULT_VERSION,
     minimumPlayers: rawMetadata.minimumPlayers ?? DEFAULT_MINIMUM_PLAYERS,
     maximumPlayers: rawMetadata.maximumPlayers ?? DEFAULT_MAXIMUM_PLAYERS,
+    ...(typeof rawMetadata.proMaximumPlayers === "number"
+      ? { proMaximumPlayers: rawMetadata.proMaximumPlayers }
+      : {}),
     ...(typeof rawMetadata.maximumLatencyMilliseconds === "number"
       ? { maximumLatencyMilliseconds: rawMetadata.maximumLatencyMilliseconds }
       : {}),

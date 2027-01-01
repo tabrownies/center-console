@@ -7,6 +7,7 @@ import {
   MAXIMUM_PLAYERS,
   MINIMUM_PLAYERS,
   OPTION_LETTERS,
+  PRO_MAXIMUM_PLAYERS,
 } from "./engine.js";
 import { createPersistentWordDeck } from "./played_words.js";
 import { createBlufftionaryAudio } from "./sound.js";
@@ -36,7 +37,7 @@ const REVEAL_VOTES_BEAT_MILLISECONDS = 4800;
 const REVEAL_AUTHOR_BEAT_MILLISECONDS = 6800;
 const MAXIMUM_DELTA_SECONDS = 0.1;
 const VALID_TARGET_SCORES = new Set([10, 15, 20, 40, 50]);
-const VALID_TOTAL_ROUNDS = new Set([3, 4, 5]);
+const VALID_TOTAL_ROUNDS = new Set([3, 4, 5, 6, 8, 10]);
 
 /**
  * @param {string} id
@@ -77,6 +78,10 @@ const targetChoiceButtons = Array.from(document.querySelectorAll(".target-choice
 const roundsChoiceButtons = Array.from(document.querySelectorAll(".rounds-choice"));
 const targetOptionsRow = requireElement("target-options-row");
 const roundsOptionsRow = requireElement("rounds-options-row");
+const writersMinusButton = /** @type {HTMLButtonElement} */ (requireElement("writers-minus-button"));
+const writersPlusButton = /** @type {HTMLButtonElement} */ (requireElement("writers-plus-button"));
+const writersValueLabel = requireElement("writers-value-label");
+const superPartyHint = requireElement("super-party-hint");
 
 // Play Header DOM
 const scoreboardStrip = requireElement("scoreboard-strip");
@@ -141,6 +146,51 @@ let nextColorIndex = 0;
 let selectedMode = GameModeValue.TARGET_SCORE;
 let selectedTargetScore = 15;
 let selectedTotalRounds = 5;
+// Number of rotating writer groups (1 = everyone writes each round)
+let requestedGroupCount = 1;
+let groupCountManuallyAdjusted = false;
+
+function getEffectiveMaximumPlayers() {
+  return consoleClient.isProMode() ? PRO_MAXIMUM_PLAYERS : MAXIMUM_PLAYERS;
+}
+
+/**
+ * @param {number} playerCount
+ * @returns {number}
+ */
+function getMaximumBluffGroupCount(playerCount) {
+  if (playerCount < 3) return 1;
+  return Math.min(10, Math.max(2, Math.floor(playerCount / 2)));
+}
+
+/**
+ * @param {number} playerCount
+ * @returns {{ groupCount: number; writersPerRound: number | null; maxGroups: number }}
+ */
+function getEffectiveGroupConfig(playerCount) {
+  if (!consoleClient.isProMode()) {
+    return { groupCount: 1, writersPerRound: null, maxGroups: 1 };
+  }
+  const maxGroups = getMaximumBluffGroupCount(playerCount);
+  if (!groupCountManuallyAdjusted) {
+    requestedGroupCount =
+      playerCount > MAXIMUM_PLAYERS
+        ? Math.min(maxGroups, Math.max(2, Math.ceil(playerCount / 6)))
+        : 1;
+  }
+  if (playerCount > MAXIMUM_PLAYERS && requestedGroupCount < 2) {
+    requestedGroupCount = Math.min(maxGroups, Math.max(2, Math.ceil(playerCount / 6)));
+  }
+  const groupCount = Math.max(1, Math.min(maxGroups, requestedGroupCount));
+  if (groupCount <= 1 || playerCount < 3) {
+    return { groupCount: 1, writersPerRound: null, maxGroups };
+  }
+  const writersPerRound = Math.max(
+    2,
+    Math.min(10, Math.min(playerCount - 1, Math.ceil(playerCount / groupCount)))
+  );
+  return { groupCount, writersPerRound, maxGroups };
+}
 
 /** @type {BlufftionaryEngine | null} */
 let engine = null;
@@ -204,7 +254,7 @@ function registerOrUpdatePlayer(playerId, playerName) {
     return restoredRecord;
   }
 
-  if (sessionPlayers.size >= MAXIMUM_PLAYERS) {
+  if (sessionPlayers.size >= getEffectiveMaximumPlayers()) {
     waitingPlayers.set(playerId, { id: playerId, name: playerName });
     return null;
   }
@@ -216,7 +266,8 @@ function registerOrUpdatePlayer(playerId, playerName) {
 }
 
 function promoteWaitingPlayers() {
-  while (sessionPlayers.size < MAXIMUM_PLAYERS && waitingPlayers.size > 0) {
+  const cap = getEffectiveMaximumPlayers();
+  while (sessionPlayers.size < cap && waitingPlayers.size > 0) {
     const nextWaiting = waitingPlayers.values().next().value;
     if (!nextWaiting) {
       break;
@@ -248,10 +299,58 @@ function showScreen(screenName) {
 
 function renderLobby() {
   const players = Array.from(sessionPlayers.values());
+  const isPro = consoleClient.isProMode();
+  const effectiveCap = getEffectiveMaximumPlayers();
+  const groupConfig = getEffectiveGroupConfig(players.length);
+  const effectiveWriters = groupConfig.writersPerRound;
+  const isSubsetMode =
+    effectiveWriters !== null && effectiveWriters < players.length;
+
+  if (isSubsetMode && selectedMode !== GameModeValue.FIXED_ROUNDS) {
+    setSelectedMode(GameModeValue.FIXED_ROUNDS);
+  }
+
+  const targetModeButton = modeChoiceButtons.find(
+    (button) => button.getAttribute("data-mode") === GameModeValue.TARGET_SCORE
+  );
+  if (targetModeButton) {
+    /** @type {HTMLButtonElement} */ (targetModeButton).disabled = isSubsetMode;
+  }
+  for (const button of roundsChoiceButtons) {
+    if (button.classList.contains("pro-only-rounds")) {
+      /** @type {HTMLElement} */ (button).style.display = isPro ? "" : "none";
+    }
+  }
+
+  writersValueLabel.textContent = String(groupConfig.groupCount);
+  writersMinusButton.disabled =
+    !isPro ||
+    groupConfig.groupCount <= 1 ||
+    (players.length > MAXIMUM_PLAYERS && groupConfig.groupCount <= 2);
+  writersPlusButton.disabled =
+    !isPro ||
+    players.length < 3 ||
+    groupConfig.groupCount >= groupConfig.maxGroups;
+
+  if (!isPro) {
+    superPartyHint.textContent =
+      "Upgrade to Pro for multiple groups & up to 60 players";
+  } else if (groupConfig.groupCount > 1) {
+    const minSize = Math.floor(players.length / groupConfig.groupCount);
+    const maxSize = Math.ceil(players.length / groupConfig.groupCount);
+    const sizeText = minSize === maxSize ? `${minSize}` : `${minSize}–${maxSize}`;
+    superPartyHint.textContent = `People per group: ${sizeText} · One group writes each round, everyone votes`;
+  } else {
+    superPartyHint.textContent =
+      players.length > 0
+        ? `People per group: ${players.length} · Everyone writes`
+        : "People per group: —";
+  }
+
   const progress = wordDeck.getProgress();
   playedWordsPill.textContent = `${progress.playedCount} / ${progress.totalCount} played`;
   resetWordsButton.disabled = progress.playedCount === 0;
-  playerCountPill.textContent = `${players.length} / ${MAXIMUM_PLAYERS}`;
+  playerCountPill.textContent = `${players.length} / ${effectiveCap}`;
   startButton.disabled = players.length < MINIMUM_PLAYERS;
 
   if (players.length === 0) {
@@ -260,16 +359,22 @@ function renderLobby() {
     return;
   }
 
-  lobbyPlayersElement.innerHTML = players
-    .map(
-      (player) => `
-        <div class="lobby-chip">
-          <span class="color-dot" style="background: ${player.color}"></span>
-          <span>${escapeHtml(player.name)}</span>
-        </div>
-      `
-    )
-    .join("");
+  const visiblePlayers = players.slice(0, 24);
+  const overflowBadge =
+    players.length > 24
+      ? `<div class="lobby-chip"><span>+${players.length - 24} more</span></div>`
+      : "";
+  lobbyPlayersElement.innerHTML =
+    visiblePlayers
+      .map(
+        (player) => `
+          <div class="lobby-chip">
+            <span class="color-dot" style="background: ${player.color}"></span>
+            <span>${escapeHtml(player.name)}</span>
+          </div>
+        `
+      )
+      .join("") + overflowBadge;
 }
 
 function renderTopScoreboard() {
@@ -280,6 +385,7 @@ function renderTopScoreboard() {
   const snapshot = engine.getSnapshot();
   const submittedSet = new Set(snapshot.submittedPlayerIds);
   const votedSet = new Set(snapshot.votedPlayerIds);
+  const activeWriterSet = new Set(snapshot.activeWriterIds ?? []);
 
   if (snapshot.mode === GameModeValue.TARGET_SCORE) {
     roundMetaPill.textContent = `Round ${snapshot.roundNumber} · First to ${snapshot.targetScore}`;
@@ -287,15 +393,26 @@ function renderTopScoreboard() {
     roundMetaPill.textContent = `Round ${snapshot.roundNumber} / ${snapshot.totalRounds}`;
   }
 
-  scoreboardStrip.innerHTML = snapshot.players
+  const displayedPlayers =
+    snapshot.players.length > 12
+      ? [...snapshot.players]
+          .sort((left, right) => right.score - left.score)
+          .slice(0, 10)
+      : snapshot.players;
+
+  scoreboardStrip.innerHTML = displayedPlayers
     .map((player) => {
       let statusText = "";
       let isReady = false;
       if (!player.connected) {
         statusText = "Reconnecting...";
       } else if (snapshot.phase === EnginePhaseValue.WRITING) {
-        isReady = submittedSet.has(player.id);
-        statusText = isReady ? "Ready ✓" : "Writing...";
+        if (!activeWriterSet.has(player.id)) {
+          statusText = "Voting soon";
+        } else {
+          isReady = submittedSet.has(player.id);
+          statusText = isReady ? "Ready ✓" : "Writing...";
+        }
       } else if (snapshot.phase === EnginePhaseValue.VOTING) {
         isReady = votedSet.has(player.id);
         statusText = isReady ? "Locked ✓" : "Picking...";
@@ -359,11 +476,16 @@ function renderActiveStage() {
   if (snapshot.phase === EnginePhaseValue.WRITING) {
     audio.setMusicMood("thinking");
     heroWord.textContent = snapshot.currentWord;
-    const connectedPlayers = snapshot.players.filter((player) => player.connected);
-    const connectedSubmittedCount = connectedPlayers.filter((player) =>
+    const activeWriterSet = new Set(
+      snapshot.activeWriterIds ?? snapshot.players.map((player) => player.id)
+    );
+    const connectedWriters = snapshot.players.filter(
+      (player) => player.connected && activeWriterSet.has(player.id)
+    );
+    const connectedSubmittedCount = connectedWriters.filter((player) =>
       snapshot.submittedPlayerIds.includes(player.id)
     ).length;
-    writingProgressPill.textContent = `${connectedSubmittedCount} / ${connectedPlayers.length} definitions submitted`;
+    writingProgressPill.textContent = `${connectedSubmittedCount} / ${connectedWriters.length} definitions submitted`;
     return;
   }
 
@@ -771,7 +893,9 @@ function syncController(playerId) {
     roundDelta: enginePlayer.roundDelta,
     rank,
     playerCount: snapshot.players.length,
-    maximumPlayers: MAXIMUM_PLAYERS,
+    maximumPlayers: getEffectiveMaximumPlayers(),
+    isActiveWriter: (snapshot.activeWriterIds ?? []).includes(playerId),
+    activeWriterCount: snapshot.activeWriterIds?.length ?? snapshot.players.length,
     hasSubmitted: snapshot.submittedPlayerIds.includes(playerId),
     submittedCount: connectedSubmittedCount,
     activePlayerCount: connectedPlayers.length,
@@ -802,10 +926,17 @@ function syncAllControllers() {
 }
 
 function startNewGame() {
-  const players = Array.from(sessionPlayers.values()).slice(0, MAXIMUM_PLAYERS);
+  const effectiveCap = getEffectiveMaximumPlayers();
+  const players = Array.from(sessionPlayers.values()).slice(0, effectiveCap);
   if (players.length < MINIMUM_PLAYERS) {
     return;
   }
+
+  const groupConfig = getEffectiveGroupConfig(players.length);
+  const effectiveMode =
+    groupConfig.groupCount > 1
+      ? GameModeValue.FIXED_ROUNDS
+      : selectedMode;
 
   consoleClient.setQueuePolicy("locked");
   clearRevealTimer();
@@ -814,9 +945,11 @@ function startNewGame() {
 
   engine = new BlufftionaryEngine({
     players,
-    mode: selectedMode,
+    mode: effectiveMode,
     targetScore: selectedTargetScore,
     totalRounds: selectedTotalRounds,
+    maximumPlayers: effectiveCap,
+    writerGroupCount: groupConfig.groupCount > 1 ? groupConfig.groupCount : null,
   });
   engine.startRound(wordDeck.next());
   audio.playWordPop();
@@ -940,7 +1073,38 @@ consoleClient.onPlayerReconnect((playerId) => {
     syncAllControllers();
     return;
   }
+  if (!engine && !sessionPlayers.has(playerId) && !waitingPlayers.has(playerId)) {
+    const existingName =
+      consoleClient.getPlayerName(playerId) ??
+      `Player ${sessionPlayers.size + 1}`;
+    registerOrUpdatePlayer(playerId, existingName);
+    renderLobby();
+  }
   syncController(playerId);
+});
+
+consoleClient.onProModeChange(() => {
+  promoteWaitingPlayers();
+  if (!engine) {
+    renderLobby();
+    syncAllControllers();
+  }
+});
+
+writersMinusButton.addEventListener("click", () => {
+  if (!consoleClient.isProMode()) return;
+  groupCountManuallyAdjusted = true;
+  const minGroups = sessionPlayers.size > MAXIMUM_PLAYERS ? 2 : 1;
+  requestedGroupCount = Math.max(minGroups, requestedGroupCount - 1);
+  renderLobby();
+});
+
+writersPlusButton.addEventListener("click", () => {
+  if (!consoleClient.isProMode()) return;
+  groupCountManuallyAdjusted = true;
+  const maxGroups = getMaximumBluffGroupCount(sessionPlayers.size);
+  requestedGroupCount = Math.min(maxGroups, requestedGroupCount + 1);
+  renderLobby();
 });
 
 consoleClient.onPlayerLeave((playerId) => {
@@ -1272,7 +1436,14 @@ launcherButton.addEventListener("click", () => {
 });
 
 subscribeToJoinInformation();
+for (const existingPlayerId of consoleClient.getPlayers()) {
+  const existingName =
+    consoleClient.getPlayerName(existingPlayerId) ??
+    `Player ${sessionPlayers.size + 1}`;
+  registerOrUpdatePlayer(existingPlayerId, existingName);
+}
 renderLobby();
+syncAllControllers();
 void wordDeck.load().then(() => {
   if (!engine) {
     renderLobby();

@@ -273,10 +273,17 @@ function renderLibrary() {
       typeof game.maximumLatencyMilliseconds === "number" &&
       highestLatency !== null &&
       highestLatency > game.maximumLatencyMilliseconds;
+    const hasProEntitlement = Boolean(
+      state?.auth?.signedIn && state?.auth?.user?.proActive
+    );
+    const effectiveMaximumPlayers =
+      hasProEntitlement && typeof game.proMaximumPlayers === "number"
+        ? game.proMaximumPlayers
+        : game.maximumPlayers;
     const overflowCount =
-      typeof game.maximumPlayers === "number" &&
-      playerCount > game.maximumPlayers
-        ? playerCount - game.maximumPlayers
+      typeof effectiveMaximumPlayers === "number" &&
+      playerCount > effectiveMaximumPlayers
+        ? playerCount - effectiveMaximumPlayers
         : 0;
 
     const card = document.createElement("button");
@@ -286,14 +293,14 @@ function renderLibrary() {
     card.innerHTML = `
       <div class="cartridge-cap">
         <div class="cartridge-ridges"><span></span><span></span></div>
-        <span class="players-tag">${game.minimumPlayers}–${game.maximumPlayers} players</span>
+        <span class="players-tag">${game.minimumPlayers}–${effectiveMaximumPlayers} players</span>
       </div>
       <div class="cartridge-body">
         <div class="game-title">${escapeHtml(game.name)}</div>
         <div class="game-tagline">${escapeHtml(tagline)}</div>
         <div class="game-footer">
           ${hasLatencyWarning ? `<span class="latency-warn-tag">High latency (${highestLatency}ms)</span>` : ""}
-          ${overflowCount > 0 ? `<span class="overflow-tag">Max ${game.maximumPlayers} (${overflowCount} wait)</span>` : ""}
+          ${overflowCount > 0 ? `<span class="overflow-tag">Max ${effectiveMaximumPlayers} (${overflowCount} wait)</span>` : ""}
           <span class="${ready ? "ready-tag" : "need-tag"}">${ready ? "Play →" : `Needs ${game.minimumPlayers}+`}</span>
         </div>
       </div>
@@ -368,6 +375,9 @@ function postContextToGameFrame() {
     return;
   }
   const { joinUrl, qrCodeDataUrl } = buildActiveJoinContext();
+  const hasProEntitlement = Boolean(
+    state?.auth?.signedIn && state?.auth?.user?.proActive
+  );
   gameSandboxFrame.contentWindow.postMessage(
     {
       __ccBridge: true,
@@ -377,6 +387,7 @@ function postContextToGameFrame() {
       gameVersion: activeGameMeta?.version ?? null,
       joinUrl,
       qrCodeDataUrl,
+      isProMode: hasProEntitlement,
     },
     "*"
   );
@@ -739,6 +750,8 @@ proSignOutButton.addEventListener("click", async () => {
       clearDisplayedRoster();
     }
     renderJoinPanel();
+    renderGames();
+    postContextToGameFrame();
     showToast("Signed out.");
   }
 });
@@ -754,6 +767,7 @@ desktop.onProStateChanged((payload) => {
     clearDisplayedRoster();
   }
   renderJoinPanel();
+  renderGames();
   postContextToGameFrame();
 });
 

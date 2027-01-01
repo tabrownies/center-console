@@ -344,13 +344,38 @@ async function bootstrapApplication(): Promise<void> {
     ? normalizeLanPort(process.env.PORT, desktopSettings.lanPort)
     : desktopSettings.lanPort;
 
+  const proAuthManager = new ProAuthManager(
+    userDataDirectory,
+    API_BASE_URL,
+    process.env.CENTERCONSOLE_PRO_DEV_TOKEN
+  );
+
+  const hasProEntitlement = () =>
+    Boolean(proAuthManager.getState().user?.proActive);
+
   const hub = new SessionHub({
     disconnectGraceMilliseconds: DISCONNECT_GRACE_MILLISECONDS,
     isLauncherLobbyActive: () => catalog.isLauncherLobbyActive(),
     getCurrentGameContext: () => catalog.activeGameId,
-    getCurrentGameMaximumPlayers: () =>
-      catalog.getActiveGame()?.metadata.maximumPlayers ?? null,
-    getLauncherGames: () => catalog.getLauncherGameSummaries(),
+    getCurrentGameMaximumPlayers: () => {
+      const metadata = catalog.getActiveGame()?.metadata;
+      if (!metadata) return null;
+      if (
+        hasProEntitlement() &&
+        typeof metadata.proMaximumPlayers === "number"
+      ) {
+        return metadata.proMaximumPlayers;
+      }
+      return metadata.maximumPlayers ?? null;
+    },
+    getLauncherGames: () =>
+      catalog.getLauncherGameSummaries().map((game) => ({
+        ...game,
+        maximumPlayers:
+          hasProEntitlement() && typeof game.proMaximumPlayers === "number"
+            ? game.proMaximumPlayers
+            : game.maximumPlayers,
+      })),
     onMainControllerReturnToLauncher: () => {
       catalog.selectGame(null);
       if (sessionMode === "pro") {
@@ -451,12 +476,6 @@ async function bootstrapApplication(): Promise<void> {
       // managed by Electron window lifecycle
     },
   };
-
-  const proAuthManager = new ProAuthManager(
-    userDataDirectory,
-    API_BASE_URL,
-    process.env.CENTERCONSOLE_PRO_DEV_TOKEN
-  );
 
   const sendProStateToRenderer = (proRoomState: ProRoomState) => {
     if (mainWindow && !mainWindow.isDestroyed()) {

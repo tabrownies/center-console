@@ -33,6 +33,7 @@ export type SketchbookPage = TextSketchbookPage | DrawingSketchbookPage;
 
 export interface Sketchbook {
   ownerId: string;
+  groupIndex: number;
   pages: SketchbookPage[];
 }
 

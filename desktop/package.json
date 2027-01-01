@@ -6,7 +6,7 @@
   "main": "dist/main.js",
   "scripts": {
     "bundle-starters": "tsx scripts/bundle_starter_games.ts",
-    "build": "tsc && npm run bundle-starters",
+    "build": "npm --prefix ../sdk run build && tsc && npm run bundle-starters",
     "start": "npm run build && electron .",
     "dist:mac": "npm run build && electron-builder --mac --publish never",
     "dist:win": "npm run build && electron-builder --win --publish never"

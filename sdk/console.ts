@@ -70,6 +70,7 @@ export interface ConsoleClient<
   getPlayerName(playerId: string): string | undefined;
   getMainControllerId(): string | null;
   getJoinUrl(): string | null;
+  isProMode(): boolean;
   getStick(playerId: string, stick: Stick): StickState;
   isButtonDown(playerId: string, button: Button): boolean;
 
@@ -92,6 +93,7 @@ export interface ConsoleClient<
   onJoinInfoChange(
     callback: (information: ConsoleJoinInformation) => void
   ): () => void;
+  onProModeChange(callback: (isProMode: boolean) => void): () => void;
   onButtonDown(
     callback: (playerId: string, button: Button) => void
   ): () => void;
@@ -163,10 +165,15 @@ export function createConsoleClient<
   const joinInfoListeners = new Set<
     (information: ConsoleJoinInformation) => void
   >();
+  const proModeListeners = new Set<(isProMode: boolean) => void>();
 
   const bridgeMode = !websocketUrl && isPostMessageBridgeMode();
   let socket: WebSocket | null = null;
   let dynamicJoinUrl: string | null = null;
+  let dynamicIsProMode =
+    !bridgeMode &&
+    typeof location !== "undefined" &&
+    new URLSearchParams(location.search).get("pro") === "1";
   let launcherJoinInfoFetchStarted = false;
   let dynamicQrCodeUrl =
     (typeof document !== "undefined" &&
@@ -387,6 +394,13 @@ export function createConsoleClient<
           if (data.gameId) {
             currentGameId = data.gameId;
           }
+          if (
+            typeof data.isProMode === "boolean" &&
+            data.isProMode !== dynamicIsProMode
+          ) {
+            dynamicIsProMode = data.isProMode;
+            proModeListeners.forEach((callback) => callback(dynamicIsProMode));
+          }
           if (joinInfoChanged) {
             notifyJoinInfoListeners();
           }
@@ -453,6 +467,7 @@ export function createConsoleClient<
     getPlayerName: (playerId) => playerNames.get(playerId),
     getMainControllerId: () => mainControllerPlayerId,
     getJoinUrl: () => dynamicJoinUrl,
+    isProMode: () => dynamicIsProMode,
     getStick: (playerId, stick) =>
       players.get(playerId)?.sticks[stick] ?? { x: 0, y: 0 },
     isButtonDown: (playerId, button) =>
@@ -493,6 +508,7 @@ export function createConsoleClient<
       }
       return unsubscribe;
     },
+    onProModeChange: (callback) => subscribe(proModeListeners, callback),
     onButtonDown: (callback) => subscribe(buttonDownListeners, callback),
     onMessage: (callback) => subscribe(messageListeners, callback),
     onLatencyResults: (callback) => subscribe(latencyListeners, callback),

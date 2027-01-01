@@ -291,6 +291,106 @@
         opacity: 0.4;
         cursor: not-allowed;
       }
+
+      .super-party-panel {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 10px 14px;
+        padding: 10px 16px;
+        border-radius: 12px;
+        background: rgba(30, 41, 59, 0.85);
+        border: 1.5px solid #334155;
+        max-width: 760px;
+      }
+      .super-party-panel.locked {
+        border-style: dashed;
+        opacity: 0.88;
+      }
+      .pro-badge {
+        font-size: 0.72rem;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        padding: 3px 8px;
+        border-radius: 999px;
+        background: linear-gradient(135deg, #f472b6, #a855f7);
+        color: #0f172a;
+      }
+      .group-stepper {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .group-stepper button {
+        padding: 4px 12px;
+        font-size: 1rem;
+        border-radius: 8px;
+      }
+      .group-summary {
+        font-size: 0.92rem;
+        font-weight: 700;
+        color: #cbd5e1;
+      }
+      .group-progress-grid {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        max-width: 960px;
+        max-height: 44vh;
+        overflow-y: auto;
+      }
+      .group-progress-card {
+        background: #1e293b;
+        border: 1.5px solid #334155;
+        border-radius: 10px;
+        padding: 8px 14px;
+        min-width: 148px;
+        text-align: center;
+      }
+      .group-progress-card.done {
+        border-color: #22c55e;
+        background: #064e3b;
+      }
+      .group-progress-title {
+        font-size: 0.82rem;
+        font-weight: 800;
+        color: #f472b6;
+      }
+      .group-progress-count {
+        font-size: 1.05rem;
+        font-weight: 800;
+        color: #f8fafc;
+      }
+      .showcase-group-bar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+        max-width: 960px;
+      }
+      .showcase-group-bar.hidden {
+        display: none;
+      }
+      .showcase-group-tab {
+        padding: 5px 12px;
+        font-size: 0.82rem;
+        border-radius: 999px;
+        background: #1e293b;
+        color: #cbd5e1;
+        border: 1.5px solid #334155;
+      }
+      .showcase-group-tab.active {
+        background: #f472b6;
+        color: #0f172a;
+        border-color: #f472b6;
+      }
+      .pill-row {
+        max-height: 22vh;
+        overflow-y: auto;
+      }
     </style>
   </head>
   <body>
@@ -306,11 +406,20 @@
       <!-- LOBBY -->
       <section id="screen-lobby" class="screen active">
         <h1>Picture This!</h1>
-        <p class="subtitle">
+        <p id="lobby-subtitle" class="subtitle">
           Scan to join on your phone in portrait mode (3–12 players)
         </p>
         <img id="qr-img" src="/qr.svg" alt="Scan to join" />
         <div id="lobby-players" class="pill-row"></div>
+        <div id="super-party-panel" class="super-party-panel">
+          <div class="group-stepper">
+            <span class="group-summary">Number of Groups:</span>
+            <button id="group-minus-button" type="button" class="secondary">−</button>
+            <strong id="group-count-label">1</strong>
+            <button id="group-plus-button" type="button" class="secondary">+</button>
+          </div>
+          <span id="group-summary" class="group-summary"></span>
+        </div>
         <div class="actions">
           <button id="start-button" type="button" disabled>Start Game</button>
         </div>
@@ -365,6 +474,7 @@
 
       <!-- SHOWCASE / REVEAL -->
       <section id="screen-showcase" class="screen">
+        <div id="showcase-group-bar" class="showcase-group-bar hidden"></div>
         <h2 id="showcase-title">Sketchbook Reveal</h2>
         <div id="showcase-stage"></div>
         <div id="showcase-trail"></div>

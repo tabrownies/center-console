@@ -36,7 +36,7 @@
       </div>
 
       <div class="comic-card lobby-panel">
-        <div class="panel-heading"><span>How to Play</span><span>2–10 Players</span></div>
+        <div class="panel-heading"><span>How to Play</span><span id="how-to-play-cap">2–10 Players</span></div>
         <div class="rules-box">
           <div class="rule-item">
             <span class="rule-emoji">✂️</span>
@@ -50,8 +50,26 @@
           </div>
           <div class="rule-item">
             <span class="rule-emoji">💥</span>
-            <span>One wire triggers the <strong>3… 2… 1… KABOOM!</strong> countdown and blasts you out of the
-              game!</span>
+            <span>One wire triggers the <strong>3… 2… 1… KABOOM!</strong> countdown and costs a life—or blasts you out!</span>
+          </div>
+        </div>
+        <div id="super-party-box" class="super-party-box">
+          <div class="super-party-header">
+            <span id="super-party-hint" class="super-party-hint"></span>
+          </div>
+          <div class="super-party-controls">
+            <div class="stepper-group">
+              <span class="stepper-label">Number of Groups</span>
+              <button id="teams-minus-btn" type="button" class="stepper-btn">−</button>
+              <strong id="teams-value-label">Solo</strong>
+              <button id="teams-plus-btn" type="button" class="stepper-btn">+</button>
+            </div>
+            <div class="stepper-group">
+              <span class="stepper-label">Lives</span>
+              <button id="lives-minus-btn" type="button" class="stepper-btn">−</button>
+              <strong id="lives-value-label">1 ❤️</strong>
+              <button id="lives-plus-btn" type="button" class="stepper-btn">+</button>
+            </div>
           </div>
         </div>
         <div class="lobby-footer">

@@ -2,6 +2,7 @@
   "name": "Picture This!",
   "minimumPlayers": 3,
   "maximumPlayers": 12,
+  "proMaximumPlayers": 60,
   "launcher": {
     "icon": "🎨",
     "accent": "#f472b6",

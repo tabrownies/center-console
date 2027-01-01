@@ -175,6 +175,9 @@ export class GameCatalog {
       format: game.format,
       minimumPlayers: game.metadata.minimumPlayers ?? DEFAULT_MINIMUM_PLAYERS,
       maximumPlayers: game.metadata.maximumPlayers ?? DEFAULT_MAXIMUM_PLAYERS,
+      ...(typeof game.metadata.proMaximumPlayers === "number"
+        ? { proMaximumPlayers: game.metadata.proMaximumPlayers }
+        : {}),
       maximumLatencyMilliseconds: game.metadata.maximumLatencyMilliseconds,
       launcher: game.metadata.launcher,
     }));

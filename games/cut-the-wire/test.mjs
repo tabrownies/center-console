@@ -6,7 +6,12 @@ import {
   createMockController,
   startTestHost,
 } from "../../sdk/dist/testing.js";
-import { CutTheWireEngine, EngineState, WIRE_PALETTE } from "./console/engine.js";
+import {
+  buildTeamSeats,
+  CutTheWireEngine,
+  EngineState,
+  WIRE_PALETTE,
+} from "./console/engine.js";
 
 const gameDirectory = path.resolve(import.meta.dirname);
 
@@ -175,4 +180,49 @@ test("Cut the Wire host serves console, controller, QR, and syncs with Launcher 
     await p1.close();
     await host.stop();
   }
+});
+
+test("Super Party teams split evenly into N/N-1, use plurality voting, crowd votes, and lives", () => {
+  const players = makePlayers(25);
+  const seats = buildTeamSeats(players, 4, null, () => 0.1);
+  assert.deepEqual(
+    seats.map((seat) => seat.memberIds?.length),
+    [7, 6, 6, 6]
+  );
+  assert.deepEqual(
+    seats.map((seat) => seat.lives),
+    [7, 6, 6, 6]
+  );
+
+  const engine = new CutTheWireEngine({ players: seats, rng: () => 0.1 });
+  const activeSeat = engine.getCurrentPlayer();
+  assert.ok(activeSeat && engine.isCurrentTurnTeamVote());
+  const boomWire = engine.wires.find((w) => w.isBoom);
+  const safeWire = engine.wires.find((w) => !w.isBoom);
+  assert.ok(boomWire && safeWire);
+
+  // Active team members vote: plurality picks boomWire
+  engine.castGroupVote(activeSeat.memberIds[0], safeWire.id);
+  engine.castGroupVote(activeSeat.memberIds[1], boomWire.id);
+  const thirdVote = engine.castGroupVote(activeSeat.memberIds[2], boomWire.id);
+  assert.equal(thirdVote.status, "voted");
+  assert.equal(thirdVote.leaderWireId, boomWire.id);
+
+  // Non-active player sends Option B crowd pressure vote
+  const otherSeat = Array.from(engine.players.values()).find((s) => s.id !== activeSeat.id);
+  assert.ok(otherSeat);
+  const crowdResult = engine.castCrowdVote(otherSeat.memberIds[0], safeWire.id);
+  assert.equal(crowdResult.status, "crowd_voted");
+  assert.equal(engine.getVoteTallies().crowdVotesByWire[safeWire.id], 1);
+
+  // Resolving plurality cuts boomWire, costing 1 life without eliminating the team
+  const startingLives = activeSeat.lives;
+  const cutResult = engine.resolveGroupVote();
+  assert.equal(cutResult.status, "cut");
+  assert.equal(cutResult.wire.id, boomWire.id);
+
+  const outcome = engine.completeResolution();
+  assert.equal(outcome.status, "new_bomb");
+  assert.equal(activeSeat.lives, startingLives - 1);
+  assert.equal(activeSeat.alive, true);
 });

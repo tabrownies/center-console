@@ -2,6 +2,7 @@
   "name": "Blufftionary",
   "minimumPlayers": 2,
   "maximumPlayers": 10,
+  "proMaximumPlayers": 60,
   "launcher": {
     "accent": "#2563eb",
     "tagline": "Invent fake definitions for obscure real words, fool your friends, and spot the truth!"

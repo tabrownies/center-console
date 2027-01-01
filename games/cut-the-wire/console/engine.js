@@ -51,10 +51,68 @@ export function shuffle(list, rng = Math.random) {
   return copy;
 }
 
+const TEAM_AVATARS = ["🦊", "🐻", "🦁", "🐙", "🦈", "🦅", "🐉", "🐺", "🦖", "🐝"];
+const TEAM_COLORS = [
+  "#ef4444",
+  "#3b82f6",
+  "#22c55e",
+  "#f59e0b",
+  "#a855f7",
+  "#06b6d4",
+  "#ec4899",
+  "#84cc16",
+  "#f97316",
+  "#14b8a6",
+];
+
+/**
+ * Split players evenly into `groupCount` teams of size N or N-1.
+ * @param {readonly EnginePlayerInput[]} players
+ * @param {number} requestedGroupCount
+ * @param {number | null} [livesOverride]
+ * @param {() => number} [rng]
+ * @returns {EnginePlayerInput[]}
+ */
+export function buildTeamSeats(
+  players,
+  requestedGroupCount,
+  livesOverride = null,
+  rng = Math.random
+) {
+  const maxGroups = Math.min(10, Math.max(2, players.length - 1));
+  const groupCount = Math.max(2, Math.min(maxGroups, Math.floor(requestedGroupCount)));
+  const shuffled = shuffle(players, rng);
+  const baseSize = Math.floor(shuffled.length / groupCount);
+  const remainder = shuffled.length % groupCount;
+
+  /** @type {EnginePlayerInput[]} */
+  const seats = [];
+  let cursor = 0;
+  for (let groupIndex = 0; groupIndex < groupCount; groupIndex += 1) {
+    const size = baseSize + (groupIndex < remainder ? 1 : 0);
+    const members = shuffled.slice(cursor, cursor + size);
+    cursor += size;
+    const lives =
+      typeof livesOverride === "number" && livesOverride >= 1
+        ? Math.floor(livesOverride)
+        : size;
+    seats.push({
+      id: `team_${groupIndex + 1}`,
+      name: `Team ${groupIndex + 1}`,
+      color: TEAM_COLORS[groupIndex % TEAM_COLORS.length],
+      avatar: TEAM_AVATARS[groupIndex % TEAM_AVATARS.length],
+      memberIds: members.map((member) => member.id),
+      lives,
+    });
+  }
+  return seats;
+}
+
 export class CutTheWireEngine {
   /**
    * @param {{
    *   players: EnginePlayerInput[],
+   *   livesPerSeat?: number,
    *   rng?: () => number,
    * }} options
    */
@@ -73,7 +131,18 @@ export class CutTheWireEngine {
     /** @type {string | null} */
     this.winnerId = null;
     /** @type {string[]} */
-    this.eliminationOrder = []; // playerIds in order eliminated (first out -> last out)
+    this.eliminationOrder = []; // seatIds in order eliminated (first out -> last out)
+    /** @type {Map<string, string>} */
+    this.playerToSeatId = new Map();
+    /** @type {Map<string, string>} */
+    this.activeGroupVotes = new Map();
+    /** @type {Map<string, string>} */
+    this.crowdVotes = new Map();
+
+    const defaultLives =
+      typeof options.livesPerSeat === "number" && options.livesPerSeat >= 1
+        ? Math.floor(options.livesPerSeat)
+        : 1;
 
     const shuffledPlayers = shuffle(options.players, this.rng);
     this.turnOrder = shuffledPlayers.map((p) => p.id);
@@ -82,20 +151,51 @@ export class CutTheWireEngine {
     /** @type {Map<string, EnginePlayer>} */
     this.players = new Map();
     for (const p of shuffledPlayers) {
+      const memberIds =
+        Array.isArray(p.memberIds) && p.memberIds.length > 0
+          ? [...p.memberIds]
+          : [p.id];
+      const startingLives =
+        typeof p.lives === "number" && p.lives >= 1
+          ? Math.floor(p.lives)
+          : defaultLives;
       this.players.set(p.id, {
         id: p.id,
         name: p.name,
         color: p.color ?? "#ef4444",
         avatar: p.avatar ?? "🕶️",
+        memberIds,
+        lives: startingLives,
+        maxLives: startingLives,
         alive: true,
         cutsSurvived: 0,
         eliminatedRound: null,
       });
+      for (const memberId of memberIds) {
+        this.playerToSeatId.set(memberId, p.id);
+      }
     }
 
     /** @type {Wire[]} */
     this.wires = [];
     this._startNextBomb(0);
+  }
+
+  /** @param {string} playerId */
+  getSeatForPlayer(playerId) {
+    const seatId = this.playerToSeatId.get(playerId) ?? playerId;
+    return this.players.get(seatId) ?? null;
+  }
+
+  /** @returns {boolean} */
+  isCurrentTurnTeamVote() {
+    const current = this.getCurrentPlayer();
+    return Boolean(current && current.memberIds && current.memberIds.length > 1);
+  }
+
+  _clearTurnVotes() {
+    this.activeGroupVotes.clear();
+    this.crowdVotes.clear();
   }
 
   /** @returns {EnginePlayer[]} */
@@ -144,6 +244,7 @@ export class CutTheWireEngine {
     this.state = EngineState.PICKING_WIRE;
     this.hoveredWireId = null;
     this.pendingCut = null;
+    this._clearTurnVotes();
     this.currentTurnIndex = this._findNextAliveIndex(preferredStartIndex);
 
     // Wire count scales with alive players: alive + 1 wires (capped at 8 distinct colors)
@@ -212,6 +313,126 @@ export class CutTheWireEngine {
   }
 
   /**
+   * Active group member votes for a wire on their team's turn (plurality wins).
+   * @param {string} playerId
+   * @param {string} wireId
+   */
+  castGroupVote(playerId, wireId) {
+    if (this.state !== EngineState.PICKING_WIRE) return { status: "ignored" };
+    const currentSeat = this.getCurrentPlayer();
+    if (!currentSeat || !currentSeat.memberIds.includes(playerId)) {
+      return { status: "not_your_turn" };
+    }
+    const wire = this.wires.find((w) => w.id === wireId);
+    if (!wire || wire.cut) return { status: "invalid_wire" };
+
+    this.activeGroupVotes.set(playerId, wire.id);
+    const leaderWireId = this._getPluralityWireId(false);
+    if (leaderWireId) {
+      this.hoveredWireId = leaderWireId;
+    }
+
+    const allVoted = currentSeat.memberIds.every((memberId) =>
+      this.activeGroupVotes.has(memberId)
+    );
+    return {
+      status: "voted",
+      wire,
+      allVoted,
+      leaderWireId,
+      voteCount: this.activeGroupVotes.size,
+      groupSize: currentSeat.memberIds.length,
+    };
+  }
+
+  /**
+   * Option B crowd pressure vote from any player NOT in the active seat.
+   * @param {string} playerId
+   * @param {string} wireId
+   */
+  castCrowdVote(playerId, wireId) {
+    if (this.state !== EngineState.PICKING_WIRE) return { status: "ignored" };
+    const currentSeat = this.getCurrentPlayer();
+    if (currentSeat && currentSeat.memberIds.includes(playerId)) {
+      return { status: "ignored" };
+    }
+    const wire = this.wires.find((w) => w.id === wireId);
+    if (!wire || wire.cut) return { status: "invalid_wire" };
+
+    this.crowdVotes.set(playerId, wire.id);
+    return { status: "crowd_voted", wire };
+  }
+
+  /**
+   * Compute the wire with the most active-group votes (random tiebreak).
+   * @param {boolean} fallbackRandomUncut
+   * @returns {string | null}
+   */
+  _getPluralityWireId(fallbackRandomUncut) {
+    /** @type {Map<string, number>} */
+    const counts = new Map();
+    for (const wireId of this.activeGroupVotes.values()) {
+      const wire = this.wires.find((w) => w.id === wireId && !w.cut);
+      if (wire) {
+        counts.set(wire.id, (counts.get(wire.id) ?? 0) + 1);
+      }
+    }
+
+    let bestCount = 0;
+    /** @type {string[]} */
+    let topWires = [];
+    for (const [wireId, count] of counts.entries()) {
+      if (count > bestCount) {
+        bestCount = count;
+        topWires = [wireId];
+      } else if (count === bestCount) {
+        topWires.push(wireId);
+      }
+    }
+
+    if (topWires.length > 0) {
+      return topWires[Math.floor(this.rng() * topWires.length)] ?? topWires[0];
+    }
+    if (!fallbackRandomUncut) return null;
+    const uncut = this.wires.filter((w) => !w.cut);
+    if (uncut.length === 0) return null;
+    return uncut[Math.floor(this.rng() * uncut.length)]?.id ?? uncut[0].id;
+  }
+
+  /**
+   * Cut whichever uncut wire has the plurality of active-group votes.
+   * @returns {CutWireResult}
+   */
+  resolveGroupVote() {
+    if (this.state !== EngineState.PICKING_WIRE) return { status: "ignored" };
+    const currentSeat = this.getCurrentPlayer();
+    if (!currentSeat) return { status: "ignored" };
+    const winningWireId = this._getPluralityWireId(true);
+    if (!winningWireId) return { status: "ignored" };
+    return this.cutWire(currentSeat.id, winningWireId);
+  }
+
+  getVoteTallies() {
+    /** @type {Record<string, number>} */
+    const activeVotesByWire = {};
+    /** @type {Record<string, number>} */
+    const crowdVotesByWire = {};
+    for (const wireId of this.activeGroupVotes.values()) {
+      activeVotesByWire[wireId] = (activeVotesByWire[wireId] ?? 0) + 1;
+    }
+    for (const wireId of this.crowdVotes.values()) {
+      crowdVotesByWire[wireId] = (crowdVotesByWire[wireId] ?? 0) + 1;
+    }
+    const currentSeat = this.getCurrentPlayer();
+    return {
+      activeVotesByWire,
+      crowdVotesByWire,
+      activeVoteCount: this.activeGroupVotes.size,
+      activeGroupSize: currentSeat?.memberIds.length ?? 1,
+    };
+  }
+
+  /**
    * Called by the console after the suspense (and countdown/explosion if boom) animation finishes.
    * @returns {ResolutionOutcome}
    */
@@ -240,6 +461,7 @@ export class CutTheWireEngine {
         }
         this.state = EngineState.PICKING_WIRE;
         this.hoveredWireId = null;
+        this._clearTurnVotes();
         this.currentTurnIndex = this._findNextAliveIndex(nextIndexAfterCurrent);
         return {
           status: "next_turn",
@@ -247,11 +469,16 @@ export class CutTheWireEngine {
         };
       }
 
-      // BOOM! Eliminate the player who cut the live wire
+      // BOOM! Active player/team loses 1 life; eliminated only when lives hit 0
+      let eliminated = false;
       if (player && player.alive) {
-        player.alive = false;
-        player.eliminatedRound = this.roundNumber;
-        this.eliminationOrder.push(playerId);
+        player.lives = Math.max(0, player.lives - 1);
+        if (player.lives <= 0) {
+          player.alive = false;
+          player.eliminatedRound = this.roundNumber;
+          this.eliminationOrder.push(playerId);
+          eliminated = true;
+        }
       }
 
       const alive = this.getAlivePlayers();
@@ -259,20 +486,25 @@ export class CutTheWireEngine {
         this.state = EngineState.GAME_OVER;
         this.winnerId = alive[0]?.id ?? null;
         this.hoveredWireId = null;
+        this._clearTurnVotes();
         return {
           status: "game_over",
           eliminatedPlayer: player,
+          eliminated,
+          livesRemaining: player?.lives ?? 0,
           wire,
           winner: alive[0] ?? null,
           standings: this.getStandings(),
         };
       }
 
-      // Start a brand-new bomb with the remaining players!
+      // Start a brand-new bomb with the surviving players/teams!
       this._startNextBomb(nextIndexAfterCurrent);
       return {
         status: "new_bomb",
         eliminatedPlayer: player,
+        eliminated,
+        livesRemaining: player?.lives ?? 0,
         wire,
         roundNumber: this.roundNumber,
         nextPlayer: this.getCurrentPlayer(),
@@ -295,6 +527,9 @@ export class CutTheWireEngine {
         name: p.name,
         color: p.color,
         avatar: p.avatar,
+        memberIds: p.memberIds,
+        lives: p.lives,
+        maxLives: p.maxLives,
         alive: p.alive,
         cutsSurvived: p.cutsSurvived,
         eliminatedRound: p.eliminatedRound,

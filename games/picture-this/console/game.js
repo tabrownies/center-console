@@ -1,6 +1,12 @@
 import { createConsoleClient } from "/sdk/console.js";
 import { escapeHtml } from "/sdk/tools/html.js";
 import { CONFIG, PLAYER_COLORS } from "./config.js";
+import {
+  getBookIndexForPlayerInGroups,
+  getMaximumGroupCount,
+  getRecommendedGroupCount,
+  splitPlayersIntoGroups,
+} from "./groups.js";
 import { createPictureThisAudio } from "./sound.js";
 
 /**
@@ -31,13 +37,20 @@ function requireElement(id) {
 const phaseBadge = requireElement("phase-badge");
 const timerBadge = requireElement("timer-badge");
 const qrImage = /** @type {HTMLImageElement} */ (requireElement("qr-img"));
+const lobbySubtitle = requireElement("lobby-subtitle");
 const lobbyPlayersElement = requireElement("lobby-players");
+const superPartyPanel = requireElement("super-party-panel");
+const groupMinusButton = /** @type {HTMLButtonElement} */ (requireElement("group-minus-button"));
+const groupPlusButton = /** @type {HTMLButtonElement} */ (requireElement("group-plus-button"));
+const groupCountLabel = requireElement("group-count-label");
+const groupSummaryElement = requireElement("group-summary");
 const startButton = /** @type {HTMLButtonElement} */ (requireElement("start-button"));
 const introNextButton = /** @type {HTMLButtonElement} */ (requireElement("intro-next-button"));
 const stepHeading = requireElement("step-heading");
 const stepSubtitle = requireElement("step-subtitle");
 const stepStatusElement = requireElement("step-status");
 const stepSkipButton = /** @type {HTMLButtonElement} */ (requireElement("step-skip-button"));
+const showcaseGroupBar = requireElement("showcase-group-bar");
 const showcaseTitle = requireElement("showcase-title");
 const showcaseStage = requireElement("showcase-stage");
 const showcaseTrail = requireElement("showcase-trail");
@@ -104,10 +117,14 @@ function showScreen(name) {
 let phase = "lobby";
 /** @type {string[]} */
 let activePlayerIds = [];
+/** @type {{ groups: string[][]; totalSteps: number; groupOffsets: number[]; playerPlacement: Map<string, { groupIndex: number; indexInGroup: number }> }} */
+let groupLayout = splitPlayersIntoGroups([], 1);
+let requestedGroupCount = 1;
+let groupCountManuallyAdjusted = false;
 /** @type {Sketchbook[]} */
 let books = [];
 let currentStep = 0; // 0 = prompt, odd = draw, even = guess
-let totalSteps = 0; // activePlayerIds.length
+let totalSteps = 0; // synchronized steps per group
 /** @type {Map<string, StepSubmission>} */
 let stepSubmissions = new Map();
 let phaseTimer = 0;
@@ -128,26 +145,74 @@ function getCurrentStepKind() {
  * @returns {number}
  */
 function getBookIndexForPlayer(playerId, step = currentStep) {
-  const playerIndex = activePlayerIds.indexOf(playerId);
-  if (playerIndex === -1) return -1;
-  const count = activePlayerIds.length;
-  return (playerIndex - (step % count) + count) % count;
+  return getBookIndexForPlayerInGroups(playerId, step, groupLayout);
+}
+
+/**
+ * @param {number} readyCount
+ * @returns {number}
+ */
+function getEffectiveGroupCount(readyCount) {
+  if (!consoleClient.isProMode()) return 1;
+  const maxGroups = getMaximumGroupCount(readyCount);
+  if (!groupCountManuallyAdjusted) {
+    requestedGroupCount = getRecommendedGroupCount(readyCount);
+  }
+  requestedGroupCount = Math.max(1, Math.min(maxGroups, requestedGroupCount));
+  return requestedGroupCount;
 }
 
 function updateLobbyUI() {
   const readyIds = getReadyPlayerIds();
-  lobbyPlayersElement.innerHTML = readyIds
-    .map((playerId) => {
-      const name = escapeHtml(consoleClient.getPlayerName(playerId));
-      const color = getPlayerColor(playerId);
-      return `<span class="pill" style="border-color: ${color};">${name}</span>`;
-    })
-    .join("");
+  const isPro = consoleClient.isProMode();
+  const maxPlayers = isPro ? 60 : 12;
+  lobbySubtitle.textContent = `Scan to join on your phone in portrait mode (3–${maxPlayers} players)`;
+
+  if (readyIds.length > 24) {
+    const previewPills = readyIds
+      .slice(0, 20)
+      .map((playerId) => {
+        const name = escapeHtml(consoleClient.getPlayerName(playerId));
+        const color = getPlayerColor(playerId);
+        return `<span class="pill" style="border-color: ${color};">${name}</span>`;
+      })
+      .join("");
+    lobbyPlayersElement.innerHTML = `${previewPills}<span class="pill">+${readyIds.length - 20} more</span>`;
+  } else {
+    lobbyPlayersElement.innerHTML = readyIds
+      .map((playerId) => {
+        const name = escapeHtml(consoleClient.getPlayerName(playerId));
+        const color = getPlayerColor(playerId);
+        return `<span class="pill" style="border-color: ${color};">${name}</span>`;
+      })
+      .join("");
+  }
+
+  const maxGroups = getMaximumGroupCount(readyIds.length);
+  const effectiveGroups = getEffectiveGroupCount(readyIds.length);
+  superPartyPanel.classList.toggle("locked", !isPro);
+  groupCountLabel.textContent = String(effectiveGroups);
+  groupMinusButton.disabled = !isPro || effectiveGroups <= 1;
+  groupPlusButton.disabled = !isPro || effectiveGroups >= maxGroups;
+
+  if (!isPro) {
+    groupSummaryElement.textContent =
+      "Upgrade to Pro to split into groups & play with up to 60 players";
+  } else if (readyIds.length < 3) {
+    groupSummaryElement.textContent = "People per group: — (need 3+ players)";
+  } else {
+    const preview = splitPlayersIntoGroups(readyIds, effectiveGroups);
+    const minSize = Math.min(...preview.groups.map((group) => group.length));
+    const maxSize = Math.max(...preview.groups.map((group) => group.length));
+    const sizeText =
+      minSize === maxSize ? `${minSize}` : `${minSize}–${maxSize}`;
+    groupSummaryElement.textContent = `People per group: ${sizeText} · ${preview.totalSteps} steps`;
+  }
 
   startButton.disabled = readyIds.length < 3;
   if (phase === "lobby") {
     phaseBadge.textContent = `Lobby (${readyIds.length} ready)`;
-    const lobbyPlayers = readyIds.map((playerId) => ({
+    const lobbyPlayers = readyIds.slice(0, 30).map((playerId) => ({
       name: consoleClient.getPlayerName(playerId) ?? "",
       color: getPlayerColor(playerId),
     }));
@@ -257,12 +322,20 @@ function startMatch() {
   const readyIds = getReadyPlayerIds();
   if (readyIds.length < 3) return;
 
+  const effectiveGroups = getEffectiveGroupCount(readyIds.length);
   activePlayerIds = shuffle(readyIds);
-  totalSteps = activePlayerIds.length;
-  books = activePlayerIds.map((ownerId) => ({
-    ownerId,
-    pages: [],
-  }));
+  groupLayout = splitPlayersIntoGroups(activePlayerIds, effectiveGroups);
+  totalSteps = groupLayout.totalSteps;
+  books = [];
+  groupLayout.groups.forEach((groupMembers, groupIndex) => {
+    for (const ownerId of groupMembers) {
+      books.push({
+        ownerId,
+        groupIndex,
+        pages: [],
+      });
+    }
+  });
   currentStep = 0;
 
   for (const playerId of consoleClient.getPlayers()) {
@@ -318,6 +391,30 @@ function startStep(stepIndex) {
 }
 
 function renderStepStatus() {
+  const totalSubmitted = activePlayerIds.filter((playerId) =>
+    Boolean(stepSubmissions.get(playerId)?.submitted)
+  ).length;
+
+  if (groupLayout.groups.length > 1 || activePlayerIds.length > 16) {
+    const cards = groupLayout.groups
+      .map((groupMembers, groupIndex) => {
+        const doneCount = groupMembers.filter((playerId) =>
+          Boolean(stepSubmissions.get(playerId)?.submitted)
+        ).length;
+        const allDone = doneCount === groupMembers.length;
+        return `
+          <div class="group-progress-card ${allDone ? "done" : ""}">
+            <div class="group-progress-title">Group ${groupIndex + 1}</div>
+            <div class="group-progress-count">${doneCount} / ${groupMembers.length}${allDone ? " ✓" : ""}</div>
+          </div>
+        `;
+      })
+      .join("");
+    stepStatusElement.innerHTML = `<div class="group-progress-grid">${cards}</div>`;
+    phaseBadge.textContent = `Step ${currentStep + 1} of ${totalSteps} · ${totalSubmitted}/${activePlayerIds.length} done`;
+    return;
+  }
+
   stepStatusElement.innerHTML = activePlayerIds
     .map((playerId) => {
       const name = escapeHtml(consoleClient.getPlayerName(playerId) || playerId);
@@ -377,7 +474,23 @@ function renderShowcase() {
   const ownerColor = getPlayerColor(book.ownerId);
   const isSummaryView = showcasePageIndex === book.pages.length;
 
-  phaseBadge.textContent = `Sketchbook ${showcaseBookIndex + 1} of ${books.length}`;
+  if (groupLayout.groups.length > 1) {
+    const groupStart = groupLayout.groupOffsets[book.groupIndex] ?? 0;
+    const groupSize = groupLayout.groups[book.groupIndex]?.length ?? 1;
+    const bookInGroup = showcaseBookIndex - groupStart + 1;
+    phaseBadge.textContent = `Group ${book.groupIndex + 1} · Book ${bookInGroup}/${groupSize} (${showcaseBookIndex + 1}/${books.length})`;
+    showcaseGroupBar.classList.remove("hidden");
+    showcaseGroupBar.innerHTML = groupLayout.groups
+      .map(
+        (_, groupIndex) =>
+          `<button type="button" class="showcase-group-tab ${groupIndex === book.groupIndex ? "active" : ""}" data-group-index="${groupIndex}">Group ${groupIndex + 1}</button>`
+      )
+      .join("");
+  } else {
+    phaseBadge.textContent = `Sketchbook ${showcaseBookIndex + 1} of ${books.length}`;
+    showcaseGroupBar.classList.add("hidden");
+    showcaseGroupBar.innerHTML = "";
+  }
 
   if (isSummaryView) {
     showcaseTitle.innerHTML = `<span style="color: ${ownerColor};">${ownerName}</span>'s Full Progression`;
@@ -529,6 +642,34 @@ function rewindShowcase() {
 // ======================== CONTROLS ========================
 
 startButton.addEventListener("click", startMatch);
+groupMinusButton.addEventListener("click", () => {
+  if (!consoleClient.isProMode()) return;
+  groupCountManuallyAdjusted = true;
+  requestedGroupCount = Math.max(1, requestedGroupCount - 1);
+  updateLobbyUI();
+});
+groupPlusButton.addEventListener("click", () => {
+  if (!consoleClient.isProMode()) return;
+  const maxGroups = getMaximumGroupCount(getReadyPlayerIds().length);
+  groupCountManuallyAdjusted = true;
+  requestedGroupCount = Math.min(maxGroups, requestedGroupCount + 1);
+  updateLobbyUI();
+});
+showcaseGroupBar.addEventListener("click", (event) => {
+  if (phase !== "showcase") return;
+  const target = /** @type {HTMLElement | null} */ (event.target);
+  const button = target?.closest("[data-group-index]");
+  if (!button) return;
+  const groupIndex = Number(button.getAttribute("data-group-index"));
+  const targetOffset = groupLayout.groupOffsets[groupIndex];
+  if (typeof targetOffset === "number" && books[targetOffset]) {
+    showcaseBookIndex = targetOffset;
+    showcasePageIndex = 0;
+    audio.playPageFlip(false);
+    renderShowcase();
+    broadcastActiveStates();
+  }
+});
 introNextButton.addEventListener("click", () => {
   if (phase === "intro") startStep(0);
 });
@@ -567,6 +708,12 @@ consoleClient.onPlayerReconnect((playerId) => {
 });
 
 consoleClient.onPlayerLeave(() => {
+  if (phase === "lobby") {
+    updateLobbyUI();
+  }
+});
+
+consoleClient.onProModeChange(() => {
   if (phase === "lobby") {
     updateLobbyUI();
   }

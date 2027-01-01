@@ -150,6 +150,7 @@ export type ShellToGameBridgeMessage =
       gameName?: string | null;
       gameVersion?: string | null;
       role?: BugReportRole;
+      isProMode?: boolean;
     }
   | {
       __ccBridge: true;
@@ -198,6 +199,7 @@ export interface GameMetadata {
   version?: string;
   minimumPlayers?: number;
   maximumPlayers?: number;
+  proMaximumPlayers?: number;
   maximumLatencyMilliseconds?: number;
   launcher?: GameLauncherMetadata;
 }

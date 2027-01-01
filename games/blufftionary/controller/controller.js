@@ -186,19 +186,27 @@ function renderState(state) {
   }
 
   if (state.phase === "writing") {
+    if (state.isActiveWriter === false) {
+      showView("watch");
+      watchBadge.textContent = state.currentWord;
+      watchHeadline.textContent = "Bluffers Are Writing!";
+      const writerTotal = state.activeWriterCount ?? state.activePlayerCount;
+      watchSubtitle.textContent = `You're voting this round! ${state.submittedCount} / ${writerTotal} fake definitions submitted...`;
+      updateHostControls();
+      return;
+    }
+
     showView("writing");
     writingWord.textContent = state.currentWord;
 
     if (state.hasSubmitted) {
       definitionForm.style.display = "none";
       writingSubmittedCard.style.display = "flex";
-      const remaining = Math.max(
-        0,
-        state.activePlayerCount - state.submittedCount
-      );
+      const writerTotal = state.activeWriterCount ?? state.activePlayerCount;
+      const remaining = Math.max(0, writerTotal - state.submittedCount);
       writingWaitingText.textContent =
         remaining > 0
-          ? `Waiting for ${remaining} more player${remaining === 1 ? "" : "s"} to finish...`
+          ? `Waiting for ${remaining} more writer${remaining === 1 ? "" : "s"} to finish...`
           : "All definitions are in!";
     } else {
       definitionForm.style.display = "flex";

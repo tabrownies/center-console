@@ -1,6 +1,6 @@
 import { createConsoleClient } from "/sdk/console.js";
 import { escapeHtml } from "/sdk/tools/html.js";
-import { CutTheWireEngine } from "./engine.js";
+import { buildTeamSeats, CutTheWireEngine } from "./engine.js";
 import { createBombAudio } from "./sound.js";
 
 /**
@@ -62,8 +62,17 @@ const endScreen = requireElement("end-screen");
 
 const qrImg = /** @type {HTMLImageElement} */ (requireElement("qr-img"));
 const playerCountLabel = requireElement("player-count-label");
+const howToPlayCapEl = requireElement("how-to-play-cap");
 const lobbyPlayersEl = requireElement("lobby-players");
 const lobbyStatusEl = requireElement("lobby-status");
+const superPartyBox = requireElement("super-party-box");
+const superPartyHintEl = requireElement("super-party-hint");
+const teamsMinusButton = /** @type {HTMLButtonElement} */ (requireElement("teams-minus-btn"));
+const teamsPlusButton = /** @type {HTMLButtonElement} */ (requireElement("teams-plus-btn"));
+const teamsValueLabel = requireElement("teams-value-label");
+const livesMinusButton = /** @type {HTMLButtonElement} */ (requireElement("lives-minus-btn"));
+const livesPlusButton = /** @type {HTMLButtonElement} */ (requireElement("lives-plus-btn"));
+const livesValueLabel = requireElement("lives-value-label");
 const startButton = /** @type {HTMLButtonElement} */ (requireElement("start-button"));
 
 const roundTagEl = requireElement("round-tag");
@@ -115,6 +124,13 @@ let lastCutWire = null;
 let lastCutPlayer = null;
 /** @type {CutTheWireEngine | null} */
 let engine = null;
+// Pro Super Party lobby settings: requestedTeamCount = 0 means Solo
+let requestedTeamCount = 0;
+let teamCountManuallyAdjusted = false;
+// requestedLives = 0 means Auto (equals team size in team mode, or 1 in solo)
+let requestedLives = 0;
+let livesManuallyAdjusted = false;
+let crowdVoteEnabledInMatch = false;
 /** @type {Array<ReturnType<typeof setTimeout>>} */
 let timers = [];
 let turnDeadline = 0;
@@ -208,9 +224,16 @@ function updateTurnTimerVisuals() {
   instructionStripEl.classList.toggle("urgent", isUrgent);
   const hoveredWireId = engine.hoveredWireId;
   const hovered = engine.wires.find((w) => w.id === hoveredWireId && !w.cut);
-  instructionStripEl.textContent = hovered
-    ? `✂️ ${hovered.name.toUpperCase()} selected — click "Cut the Wire" before time runs out!`
-    : `✂️ Select a wire on your phone and click "Cut the Wire"!`;
+  if (engine.isCurrentTurnTeamVote()) {
+    const tallies = engine.getVoteTallies();
+    instructionStripEl.textContent = hovered
+      ? `🗳️ ${tallies.activeVoteCount}/${tallies.activeGroupSize} voted · Leading: ${hovered.name.toUpperCase()}!`
+      : `🗳️ Active team: vote on your phones! Plurality cuts the wire!`;
+  } else {
+    instructionStripEl.textContent = hovered
+      ? `✂️ ${hovered.name.toUpperCase()} selected — click "Cut the Wire" before time runs out!`
+      : `✂️ Select a wire on your phone and click "Cut the Wire"!`;
+  }
 
   // Live countdown right on the pipe bomb's digital LCD!
   const lcdDisplay = `00:${String(clampedSecs).padStart(2, "0")}`;
@@ -235,6 +258,13 @@ function updateTurnTimerVisuals() {
 
 function handleTurnTimeout() {
   if (phase !== "playing" || visualStage !== "picking" || !engine) return;
+  if (engine.isCurrentTurnTeamVote()) {
+    const res = engine.resolveGroupVote();
+    if (res.status === "cut") {
+      runCutSequence(res, true);
+    }
+    return;
+  }
   const currentId = engine.getCurrentPlayerId();
   if (!currentId) return;
   const uncut = engine.wires.filter((w) => !w.cut);
@@ -277,18 +307,49 @@ function showScreen(target) {
 
 // ---------------- Lobby UI ----------------
 
+function getEffectiveSuperPartyConfig(readyCount) {
+  const isPro = consoleClient.isProMode();
+  if (!isPro) {
+    return { teamCount: 0, lives: 1, crowdVoteEnabled: false, maxTeams: 0 };
+  }
+  const maxTeams = readyCount >= 3 ? Math.min(10, readyCount - 1) : 0;
+  if (!teamCountManuallyAdjusted) {
+    if (readyCount > 10) {
+      requestedTeamCount = Math.min(maxTeams, Math.max(2, Math.round(readyCount / 6)));
+    } else {
+      requestedTeamCount = 0;
+    }
+  }
+  if (readyCount > 10 && requestedTeamCount < 2) {
+    requestedTeamCount = Math.min(maxTeams, Math.max(2, Math.round(readyCount / 6)));
+  }
+  if (requestedTeamCount > maxTeams) {
+    requestedTeamCount = maxTeams >= 2 ? maxTeams : 0;
+  }
+  const teamCount = requestedTeamCount >= 2 ? requestedTeamCount : 0;
+  let lives = requestedLives;
+  if (!livesManuallyAdjusted || lives === 0) {
+    lives = teamCount >= 2 ? Math.max(1, Math.floor(readyCount / teamCount)) : 1;
+  }
+  return { teamCount, lives, crowdVoteEnabled: true, maxTeams };
+}
+
 function updateLobbyUI() {
   const connected = consoleClient.getPlayers();
   const readyIds = getReadyPlayerIds();
   const pendingIds = connected.filter((id) => !consoleClient.getPlayerName(id));
+  const isPro = consoleClient.isProMode();
+  const maxCap = isPro ? 60 : 10;
 
-  playerCountLabel.textContent = `${readyIds.length} / 10 joined`;
+  playerCountLabel.textContent = `${readyIds.length} / ${maxCap} joined`;
+  howToPlayCapEl.textContent = `2–${maxCap} Players`;
   lobbyPlayersEl.innerHTML = "";
 
   if (readyIds.length === 0 && pendingIds.length === 0) {
     lobbyPlayersEl.innerHTML = `<span style="color:#78716c;font-style:italic;font-weight:700;">Waiting for bomb squad to scan the QR code…</span>`;
   } else {
-    for (const id of readyIds) {
+    const shownReadyIds = readyIds.slice(0, 20);
+    for (const id of shownReadyIds) {
       const meta = getPlayerMeta(id);
       const pill = document.createElement("div");
       pill.className = "lobby-pill";
@@ -296,7 +357,13 @@ function updateLobbyUI() {
       pill.innerHTML = `<span>${meta.avatar}</span><span>${escapeHtml(consoleClient.getPlayerName(id))}</span>`;
       lobbyPlayersEl.appendChild(pill);
     }
-    for (const id of pendingIds) {
+    if (readyIds.length > 20) {
+      const morePill = document.createElement("div");
+      morePill.className = "lobby-pill";
+      morePill.textContent = `+${readyIds.length - 20} more`;
+      lobbyPlayersEl.appendChild(morePill);
+    }
+    for (const id of pendingIds.slice(0, 6)) {
       const meta = getPlayerMeta(id);
       const pill = document.createElement("div");
       pill.className = "lobby-pill";
@@ -304,6 +371,30 @@ function updateLobbyUI() {
       pill.innerHTML = `<span>${meta.avatar}</span><span>Joining…</span>`;
       lobbyPlayersEl.appendChild(pill);
     }
+  }
+
+  const superConfig = getEffectiveSuperPartyConfig(readyIds.length);
+  superPartyBox.classList.toggle("locked", !isPro);
+  teamsValueLabel.textContent =
+    superConfig.teamCount >= 2 ? String(superConfig.teamCount) : "Solo";
+  livesValueLabel.textContent = `${superConfig.lives} ❤️`;
+  teamsMinusButton.disabled =
+    !isPro ||
+    superConfig.teamCount === 0 ||
+    (readyIds.length > 10 && superConfig.teamCount <= 2);
+  teamsPlusButton.disabled = !isPro || superConfig.maxTeams < 2 || superConfig.teamCount >= superConfig.maxTeams;
+  livesMinusButton.disabled = !isPro || superConfig.lives <= 1;
+  livesPlusButton.disabled = !isPro || superConfig.lives >= 10;
+
+  if (!isPro) {
+    superPartyHintEl.textContent = "Upgrade to Pro for Groups, Lives, Crowd Votes & up to 60 players";
+  } else if (superConfig.teamCount >= 2) {
+    const minSize = Math.floor(readyIds.length / superConfig.teamCount);
+    const maxSize = Math.ceil(readyIds.length / superConfig.teamCount);
+    const sizeText = minSize === maxSize ? `${minSize}` : `${minSize}–${maxSize}`;
+    superPartyHintEl.textContent = `People per group: ${sizeText} · Plurality cuts + Crowd Votes`;
+  } else {
+    superPartyHintEl.textContent = "People per group: 1 (Solo) · Crowd Votes enabled";
   }
 
   const canStart = readyIds.length >= 2;
@@ -510,7 +601,10 @@ function renderWiresAndScissors() {
 
     wiresLayer.appendChild(wireGroup);
 
-    // Terminal color tag badge on right box
+    // Terminal color tag badge on right box (+ live team/crowd vote counts)
+    const tallies = engine.getVoteTallies();
+    const teamVotes = tallies.activeVotesByWire[w.id] ?? 0;
+    const crowdVotes = tallies.crowdVotesByWire[w.id] ?? 0;
     const badgeY = g.y2 - 14;
     const badge = svgEl("g", { opacity: w.cut ? "0.45" : "1" });
     badge.appendChild(
@@ -529,12 +623,18 @@ function renderWiresAndScissors() {
       x: 772,
       y: badgeY + 19,
       "text-anchor": "middle",
-      "font-size": "14",
+      "font-size": teamVotes > 0 || crowdVotes > 0 ? "12" : "14",
       "font-weight": "900",
       fill: w.cut ? "#a1a1aa" : w.key === "yellow" || w.key === "cyan" ? "#18181b" : "#ffffff",
       "text-decoration": w.cut ? "line-through" : "none",
     });
-    labelText.textContent = w.cut ? `✂ ${w.name.toUpperCase()}` : w.name.toUpperCase();
+    const voteSuffix =
+      !w.cut && (teamVotes > 0 || crowdVotes > 0)
+        ? ` ${teamVotes > 0 ? `🗳${teamVotes}` : ""}${crowdVotes > 0 ? `📣${crowdVotes}` : ""}`
+        : "";
+    labelText.textContent = w.cut
+      ? `✂ ${w.name.toUpperCase()}`
+      : `${w.name.toUpperCase()}${voteSuffix}`;
     badge.appendChild(labelText);
     terminalLabels.appendChild(badge);
   }
@@ -584,8 +684,9 @@ function renderPlayerStrip() {
 
     const meta = document.createElement("div");
     meta.className = "seat-meta";
+    const heartsText = p.maxLives > 1 ? `❤️×${p.lives} · ` : "";
     meta.textContent = p.alive
-      ? `${p.cutsSurvived} cut${p.cutsSurvived === 1 ? "" : "s"}`
+      ? `${heartsText}${p.cutsSurvived} cut${p.cutsSurvived === 1 ? "" : "s"}`
       : "💥 BLASTED";
 
     card.appendChild(avatar);
@@ -709,13 +810,15 @@ function buildControllerState(playerId) {
   if (phase === "ended" && engine) {
     const standings = engine.getStandings();
     const winner = standings[0];
-    const me = standings.find((s) => s.id === playerId);
+    const seat = engine.getSeatForPlayer(playerId);
+    const me = standings.find((s) => s.id === (seat?.id ?? playerId));
     return {
       type: "state",
       screen: "ended",
       name,
-      avatar: meta.avatar,
-      isWinner: winner?.id === playerId,
+      avatar: seat?.avatar ?? meta.avatar,
+      teamName: seat && seat.memberIds.length > 1 ? seat.name : null,
+      isWinner: Boolean(winner && seat && winner.id === seat.id),
       winnerName: winner?.name ?? "Winner",
       myRank: me?.rank ?? null,
       myCuts: me?.cutsSurvived ?? 0,
@@ -723,8 +826,8 @@ function buildControllerState(playerId) {
   }
 
   // Playing
-  const p = engine?.players.get(playerId);
-  if (!engine || !p) {
+  const seat = engine?.getSeatForPlayer(playerId);
+  if (!engine || !seat) {
     return {
       type: "state",
       screen: "spectator",
@@ -736,20 +839,26 @@ function buildControllerState(playerId) {
   }
 
   const current = engine.getCurrentPlayer();
-  const isMyTurn = p.alive && current?.id === playerId;
+  const isMyTurn = seat.alive && current?.id === seat.id;
+  const isTeamVote = engine.isCurrentTurnTeamVote();
   const hoveredWireId = engine.hoveredWireId;
   const hoveredWire = engine.wires.find((w) => w.id === hoveredWireId);
+  const tallies = engine.getVoteTallies();
+  const teamLabel = seat.memberIds.length > 1 ? seat.name : null;
 
-  if (!p.alive) {
+  if (!seat.alive) {
     return {
       type: "state",
       screen: "eliminated",
-      name: p.name,
-      avatar: p.avatar,
-      cutsSurvived: p.cutsSurvived,
+      name: teamLabel ? `${name} (${teamLabel})` : seat.name,
+      avatar: seat.avatar,
+      cutsSurvived: seat.cutsSurvived,
       currentPlayerName: current?.name ?? "",
       visualStage,
       countdownVal,
+      crowdVoteEnabled: crowdVoteEnabledInMatch,
+      wires: crowdVoteEnabledInMatch && visualStage === "picking" ? engine.getPublicWires() : [],
+      myCrowdVoteWireId: engine.crowdVotes.get(playerId) ?? null,
     };
   }
 
@@ -757,12 +866,19 @@ function buildControllerState(playerId) {
     return {
       type: "state",
       screen: "pick",
-      name: p.name,
-      avatar: p.avatar,
+      name: teamLabel ? `${name} (${teamLabel})` : seat.name,
+      avatar: seat.avatar,
+      teamName: teamLabel,
+      lives: seat.lives,
+      maxLives: seat.maxLives,
+      isTeamVote,
+      myVotedWireId: engine.activeGroupVotes.get(playerId) ?? null,
+      teamVoteCount: tallies.activeVoteCount,
+      teamSize: tallies.activeGroupSize,
       roundNumber: engine.roundNumber,
       wires: engine.getPublicWires(),
-      selectedWireId: engine.hoveredWireId,
-      cutsSurvived: p.cutsSurvived,
+      selectedWireId: isTeamVote ? (engine.activeGroupVotes.get(playerId) ?? null) : engine.hoveredWireId,
+      cutsSurvived: seat.cutsSurvived,
       turnDurationMs: TURN_TIMER_MS,
       turnRemainingMs: getTurnRemainingMs(),
     };
@@ -771,8 +887,10 @@ function buildControllerState(playerId) {
   return {
     type: "state",
     screen: "watch",
-    name: p.name,
-    avatar: p.avatar,
+    name: teamLabel ? `${name} (${teamLabel})` : seat.name,
+    avatar: seat.avatar,
+    lives: seat.lives,
+    maxLives: seat.maxLives,
     isMyTurn,
     currentPlayerName: current?.name ?? "",
     currentPlayerAvatar: current?.avatar ?? "🕶️",
@@ -782,6 +900,9 @@ function buildControllerState(playerId) {
     lastCutPlayerName: lastCutPlayer?.name ?? null,
     visualStage,
     countdownVal,
+    crowdVoteEnabled: crowdVoteEnabledInMatch,
+    wires: crowdVoteEnabledInMatch && visualStage === "picking" ? engine.getPublicWires() : [],
+    myCrowdVoteWireId: engine.crowdVotes.get(playerId) ?? null,
   };
 }
 
@@ -794,7 +915,7 @@ function pushControllerState(playerId) {
 function pushAllControllerStates() {
   const ids = new Set(consoleClient.getPlayers());
   if (engine) {
-    for (const id of engine.players.keys()) ids.add(id);
+    for (const id of engine.playerToSeatId.keys()) ids.add(id);
   }
   for (const id of ids) {
     pushControllerState(id);
@@ -819,7 +940,17 @@ function startGame() {
     };
   });
 
-  engine = new CutTheWireEngine({ players });
+  const superConfig = getEffectiveSuperPartyConfig(players.length);
+  crowdVoteEnabledInMatch = superConfig.crowdVoteEnabled;
+  const seats =
+    superConfig.teamCount >= 2
+      ? buildTeamSeats(players, superConfig.teamCount, superConfig.lives)
+      : players;
+
+  engine = new CutTheWireEngine({
+    players: seats,
+    livesPerSeat: superConfig.lives,
+  });
   consoleClient.setQueuePolicy("locked");
   phase = "playing";
   visualStage = "picking";
@@ -934,8 +1065,14 @@ function runCountdownThenBoom() {
     // Pop up clean high-contrast victim card right after the initial KABOOM peak
     schedule(() => {
       kaboomOverlay.classList.remove("show");
-      victimHeadline.textContent = `${lastCutPlayer?.name ?? "PLAYER"} GOT BLASTED!`;
-      victimSub.textContent = `The ${(lastCutWire?.name ?? "").toUpperCase()} wire was LIVE!`;
+      const remainingLives = Math.max(0, (lastCutPlayer?.lives ?? 1) - 1);
+      if (remainingLives > 0) {
+        victimHeadline.textContent = `${lastCutPlayer?.name ?? "TEAM"} LOST A LIFE!`;
+        victimSub.textContent = `${remainingLives} ❤️ remaining • The ${(lastCutWire?.name ?? "").toUpperCase()} wire was LIVE!`;
+      } else {
+        victimHeadline.textContent = `${lastCutPlayer?.name ?? "PLAYER"} GOT BLASTED!`;
+        victimSub.textContent = `The ${(lastCutWire?.name ?? "").toUpperCase()} wire was LIVE!`;
+      }
       victimCallout.classList.add("show");
     }, BOOM_KABOOM_MS);
 
@@ -1014,6 +1151,39 @@ function returnToLobby() {
 // ---------------- Console Events ----------------
 
 startButton.addEventListener("click", () => startGame());
+teamsMinusButton.addEventListener("click", () => {
+  if (!consoleClient.isProMode()) return;
+  teamCountManuallyAdjusted = true;
+  if (requestedTeamCount <= 2) {
+    requestedTeamCount = 0;
+  } else {
+    requestedTeamCount -= 1;
+  }
+  updateLobbyUI();
+});
+teamsPlusButton.addEventListener("click", () => {
+  if (!consoleClient.isProMode()) return;
+  const readyCount = getReadyPlayerIds().length;
+  const maxTeams = readyCount >= 3 ? Math.min(10, readyCount - 1) : 0;
+  if (maxTeams < 2) return;
+  teamCountManuallyAdjusted = true;
+  requestedTeamCount = requestedTeamCount < 2 ? 2 : Math.min(maxTeams, requestedTeamCount + 1);
+  updateLobbyUI();
+});
+livesMinusButton.addEventListener("click", () => {
+  if (!consoleClient.isProMode()) return;
+  const current = getEffectiveSuperPartyConfig(getReadyPlayerIds().length).lives;
+  livesManuallyAdjusted = true;
+  requestedLives = Math.max(1, current - 1);
+  updateLobbyUI();
+});
+livesPlusButton.addEventListener("click", () => {
+  if (!consoleClient.isProMode()) return;
+  const current = getEffectiveSuperPartyConfig(getReadyPlayerIds().length).lives;
+  livesManuallyAdjusted = true;
+  requestedLives = Math.min(10, current + 1);
+  updateLobbyUI();
+});
 abortButton.addEventListener("click", () => returnToLobby());
 endLobbyButton.addEventListener("click", () => returnToLobby());
 playAgainButton.addEventListener("click", () => startGame());
@@ -1063,6 +1233,10 @@ consoleClient.onPlayerLeave(() => {
   if (phase === "lobby") updateLobbyUI();
 });
 
+consoleClient.onProModeChange(() => {
+  if (phase === "lobby") updateLobbyUI();
+});
+
 consoleClient.onMainControllerMessage((payload) => {
   if (!payload || typeof payload !== "object") return;
 
@@ -1089,6 +1263,37 @@ consoleClient.onMainControllerMessage((payload) => {
 consoleClient.onMessage((playerId, payload) => {
   if (!payload || typeof payload !== "object") return;
   if (phase !== "playing" || !engine) return;
+
+  if (payload.type === "vote_wire" && typeof payload.wireId === "string") {
+    if (engine.isCurrentTurnTeamVote()) {
+      const res = engine.castGroupVote(playerId, payload.wireId);
+      if (res.status === "voted") {
+        audio.playHoverTick();
+        renderWiresAndScissors();
+        updateTurnBanner();
+        if (res.allVoted) {
+          const cutRes = engine.resolveGroupVote();
+          if (cutRes.status === "cut") {
+            runCutSequence(cutRes);
+            return;
+          }
+        }
+        pushAllControllerStates();
+      }
+    }
+    return;
+  }
+
+  if (payload.type === "crowd_vote" && typeof payload.wireId === "string") {
+    if (crowdVoteEnabledInMatch) {
+      const res = engine.castCrowdVote(playerId, payload.wireId);
+      if (res.status === "crowd_voted") {
+        renderWiresAndScissors();
+        pushControllerState(playerId);
+      }
+    }
+    return;
+  }
 
   if (payload.type === "hover_wire" && typeof payload.wireId === "string") {
     const res = engine.hoverWire(playerId, payload.wireId);

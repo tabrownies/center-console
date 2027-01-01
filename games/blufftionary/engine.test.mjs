@@ -344,3 +344,83 @@ test("disconnecting during voting advances to reveal and rejoining mid-voting al
   engine.handlePlayerDisconnected("player_3");
   assert.equal(engine.phase, EnginePhaseValue.REVEALING);
 });
+
+test("Super Party supports 60 players with rotating writers, fixed rounds, and (nonWriters + 1) scaled bluff points", () => {
+  const players = Array.from({ length: 60 }, (_, index) => ({
+    id: `p${index + 1}`,
+    name: `Player ${index + 1}`,
+    color: "#38bdf8",
+  }));
+
+  const engine = new BlufftionaryEngine({
+    players,
+    mode: GameModeValue.TARGET_SCORE,
+    totalRounds: 4,
+    maximumPlayers: 60,
+    writersPerRound: 6,
+    random: () => 0.1,
+  });
+
+  // Subset writers always switches to fixed rounds
+  assert.equal(engine.mode, GameModeValue.FIXED_ROUNDS);
+  assert.equal(engine.players.length, 60);
+
+  engine.startRound({ word: "Zarf", definition: "a decorative coffee cup holder" });
+  const roundOneWriters = engine.getSnapshot().activeWriterIds;
+  assert.equal(roundOneWriters.length, 6);
+  assert.deepEqual(roundOneWriters, ["p1", "p2", "p3", "p4", "p5", "p6"]);
+
+  // Non-writers cannot submit
+  const nonWriterSubmit = engine.submitDefinition("p7", "a tiny hat");
+  assert.equal(nonWriterSubmit.ok, false);
+  assert.equal(nonWriterSubmit.reason, "not_active_writer");
+
+  // Active 6 writers submit -> advances to reading with 7 options (6 bluffs + 1 real)
+  for (const writerId of roundOneWriters) {
+    const res = engine.submitDefinition(writerId, `Fake definition by ${writerId}`);
+    assert.equal(res.ok, true);
+  }
+  assert.equal(engine.phase, EnginePhaseValue.READING);
+  assert.equal(engine.options.length, 7);
+
+  // Advance through reading to voting
+  for (let i = 0; i < 7; i += 1) {
+    engine.advanceReading();
+  }
+  assert.equal(engine.phase, EnginePhaseValue.VOTING);
+
+  // Have 55 players vote for p1's bluff and 5 players vote for real
+  for (const player of engine.players) {
+    if (
+      player.id === "p1" ||
+      player.id === "p2" ||
+      player.id === "p3" ||
+      player.id === "p4" ||
+      player.id === "p5"
+    ) {
+      engine.lockVote(player.id, "real_definition");
+    } else {
+      engine.lockVote(player.id, "player_p1");
+    }
+  }
+  assert.equal(engine.phase, EnginePhaseValue.REVEALING);
+
+  // 55 voters fooled by p1 / (54 non-writers + 1) = 1.0 point!
+  while (engine.phase === EnginePhaseValue.REVEALING) {
+    engine.advanceReveal();
+  }
+  assert.equal(engine.phase, EnginePhaseValue.ROUND_SUMMARY);
+  // p1 got +2 for guessing real + 55 / (54 + 1) = +1 for fooling 55 voters => 3 points
+  assert.equal(engine.findPlayer("p1")?.score, 3);
+
+  // Round 2 rotates to the next 6 writers (p7..p12)
+  engine.startRound({ word: "Snollygoster", definition: "a clever unscrupulous person" });
+  assert.deepEqual(engine.getSnapshot().activeWriterIds, [
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "p11",
+    "p12",
+  ]);
+});
