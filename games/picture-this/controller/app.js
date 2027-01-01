@@ -410,7 +410,7 @@ function sendDraftDrawing() {
   draftDrawingTimer = setTimeout(() => {
     draftDrawingTimer = null;
     if (drawingLocked) return;
-    const image = drawCanvas.toDataURL("image/png");
+    const image = drawCanvas.toDataURL("image/jpeg", 0.78);
     controller.send({ type: "draft_drawing", image });
   }, DRAFT_DRAWING_DEBOUNCE_MS);
 }
@@ -537,7 +537,7 @@ drawDoneButton.addEventListener("click", () => {
   if (drawingLocked) return;
   drawingLocked = true;
   cancelPendingDraftDrawing();
-  const image = drawCanvas.toDataURL("image/png");
+  const image = drawCanvas.toDataURL("image/jpeg", 0.78);
   controller.send({ type: "submit_drawing", image });
   showWaiting("Drawing submitted!", "Waiting for everyone else...");
 });
